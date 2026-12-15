@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tap Storm board</title>
+<style>
+:root{--bg:#0b1020;--surface:#141b33;--surface-2:#0f1630;--line:#2a3556;--text:#e8ecf5;--muted:#8fa0c6;
+--blue:#4dabff;--red:#ff4d4d;--green:#4dff88;--yellow:#ffd24d;--purple:#c84dff;
+--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--u:clamp(8px,.52vw,14px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+font:max(14px,1.05vw)/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:var(--u);padding:var(--u)}
+.label{font-size:max(11px,.8vw);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:var(--u)}
+/* header */
+header{display:flex;align-items:center;gap:calc(var(--u)*2);background:var(--surface);
+border:1px solid var(--line);border-radius:10px;padding:calc(var(--u)*.8) calc(var(--u)*1.5)}
+.title b{font-size:2vw;font-weight:800;letter-spacing:.03em;display:block;line-height:1}
+.chip{display:inline-block;padding:.2em .8em;border-radius:999px;font-weight:800;letter-spacing:.04em;background:var(--line)}
+.chip.warmup{background:var(--yellow);color:#241c00}.chip.battle{background:var(--red);color:#1a0505}
+.chip.over{background:var(--green);color:#002b10}
+.timer{font:800 2.6vw var(--mono)}
+.metrics{margin-left:auto;display:flex;gap:calc(var(--u)*2.5)}
+.metric b{display:block;font:800 2.2vw/1.05 var(--mono)}
+#conn{color:var(--yellow);font-weight:700}
+/* breach */
+#breach{position:relative;height:max(14px,1.3vh);background:var(--surface);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+#breach i{position:absolute;inset:0 auto 0 0;width:0;background:var(--red);transition:width .25s linear}
+#breachText{font-size:max(12px,.85vw);margin-top:2px;color:var(--muted)}
+/* main */
+main{display:grid;grid-template-columns:7% minmax(0,1fr) 30%;gap:var(--u);min-height:0}
+#net{background:var(--surface-2);border:1px dashed var(--line);border-radius:10px;display:flex;
+align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg)}
+#nodes{display:flex;gap:var(--u);min-width:0;min-height:0;overflow:hidden}
+.col{flex:1 1 0;min-width:0;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;
+padding:var(--u);display:flex;flex-direction:column;gap:var(--u);min-height:0}
+.col h3{margin:0;font:700 max(12px,.9vw) var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*.7);align-content:start}
+.pod{border:2px solid var(--blue);background:#10294a;border-radius:8px;padding:.3em .2em;text-align:center;
+font:700 max(12px,.85vw) var(--mono);min-height:4.2vw;display:flex;flex-direction:column;justify-content:center;
+animation:appear .25s ease-out;transition:opacity .3s}
+.pod small{display:block;font:600 max(10px,.7vw) system-ui;color:var(--muted)}
+.pod.starting{border-style:dashed;border-color:var(--yellow);background:#3a3000}
+.pod.pending{border-style:dashed;border-color:var(--red);background:#3a1010}
+.pod.terminating{border-style:dashed;border-color:#8a93ad;background:#2a2f40;opacity:.6}
+.pod.pulse{animation:pulse .15s ease-out}
+@keyframes appear{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes pulse{from{box-shadow:0 0 0 0 var(--text)}to{box-shadow:0 0 0 6px transparent}}
+.dot{position:fixed;left:0;top:0;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:3}
+.dot.h{width:12px;height:12px;box-shadow:0 0 0 3px rgba(200,77,255,.7)}
+/* rail */
+#rail{display:flex;flex-direction:column;gap:var(--u);min-height:0}
+#qr{text-align:center}#qr img{width:min(16vw,34vh);background:#fff;border-radius:8px;padding:6px}
+#joinUrl{font:700 max(12px,.9vw) var(--mono);word-break:break-all}
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35em}
+.lb li{display:flex;gap:.6em;align-items:center}
+.lb .dotc{width:.9em;height:.9em;border-radius:50%;flex:none}
+.lb .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .sc{font-family:var(--mono)}
+#spark{width:100%;height:7vh;display:block}
+#hpa{font:600 max(12px,.9vw) var(--mono)}
+#finale{border-color:var(--red);font-weight:700}
+/* banners */
+.banner{padding:.5em 1em;border-radius:10px;font-weight:800;text-align:center}
+#degraded{background:#4a3a00;color:var(--yellow);border:1px solid var(--yellow)}
+#winner{position:fixed;left:25%;right:25%;top:12vh;z-index:6;font-size:3vw;padding:.6em;border-radius:14px;
+animation:slide .4s ease-out}
+#winner.players{background:var(--green);color:#002b10}#winner.cloud{background:var(--blue);color:#001a33}
+@keyframes slide{from{transform:translateY(-120%)}to{transform:none}}
+/* host */
+#host{display:flex;gap:var(--u);align-items:center;background:var(--surface);border:1px solid var(--line);
+border-radius:10px;padding:calc(var(--u)*.6) var(--u)}
+#host button{min-height:44px;padding:0 1.2em;border-radius:10px;border:1px solid var(--line);
+background:var(--surface-2);color:var(--text);font:700 max(13px,.9vw) system-ui;cursor:pointer}
+#host button:not([disabled]){background:var(--blue);color:#001a33}
+#host button[disabled]{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#toast{margin-left:auto;font-weight:700}#toast.bad{color:#ff8a8a}
+@media (max-width:900px){main{grid-template-columns:1fr}#net{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title"><b id="title">TAP STORM</b><span class="label">You vs the cloud</span></div>
+    <span id="chip" class="chip" aria-live="polite">LOBBY</span>
+    <span id="timer" class="timer">0:00</span><span id="conn" role="status"></span>
+    <div class="metrics">
+      <div class="metric"><span class="label">P95 (10 s)</span><b id="mP95">-</b></div>
+      <div class="metric"><span class="label">Req/s</span><b id="mRps">0</b></div>
+      <div class="metric"><span class="label">Pods ready/want</span><b id="mPods">0/0</b></div>
+      <div class="metric"><span class="label">Cost</span><b id="mCost">$0.00</b></div>
+    </div>
+  </header>
+  <div id="degradedWrap">
+    <div id="breach" role="img" aria-label="Breach progress"><i id="breachFill"></i></div>
+    <div id="breachText">BREACH p95 &gt;= 500 ms for 20 s in a row</div>
+  </div>
+  <main>
+    <div id="net"><span class="label">Internet</span></div>
+    <div id="nodes"></div>
+    <aside id="rail">
+      <div id="qr" class="card" hidden>
+        <span class="label">Scan to join</span><br>
+        <img id="qrImg" alt="QR code to join the game" src="/qr.svg"><div id="joinUrl"></div>
+      </div>
+      <div class="card"><span class="label">Top 5</span><ol id="lb" class="lb" style="margin:.4em 0 0;padding:0"></ol></div>
+      <div class="card"><span class="label">p95, last 60 s (dashed: threshold)</span>
+        <svg id="spark" viewBox="0 0 120 40" preserveAspectRatio="none" role="img" aria-label="p95 history"></svg></div>
+      <div class="card"><span class="label">Autoscaler</span><div id="hpa">HPA: waiting for data</div></div>
+      <div id="finale" class="card" hidden></div>
+    </aside>
+  </main>
+  <div id="host" hidden>
+    <button id="bStart" type="button">Start round</button>
+    <button id="bReset" type="button">Reset round</button>
+    <button id="bPlayers" type="button">Reset players</button>
+    <button id="bSave" type="button">Save results to S3</button>
+    <span id="toast" role="status"></span>
+  </div>
+</div>
+<div id="winner" class="banner" hidden role="status"></div>
+
+<script>
+"use strict";
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var MAX_DOTS = 300, FLIGHT_MS = 600;
+  var snap = null, info = { threshold: 500, breach_seconds: 20 };
+  var podEls = {}, colEls = {}, activeDots = 0, goneTimers = {};
+  var key = new URLSearchParams(location.search).get("key");
+
+  function text(el, v) { if (el.textContent !== String(v)) el.textContent = v; }
+  function fmt(sec) {
+    if (sec == null) return "0:00";
+    sec = Math.max(0, Math.round(sec));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function shortPod(name) { return name.slice(-4); }
+  function shortNode(n) { return n.short || (n.name.length > 12 ? n.name.slice(0, 6) + "..." + n.name.slice(-4) : n.name); }
+
+  // ---- render ---------------------------------------------------------------------------------
+  function render(s) {
+    snap = s;
+    var chip = $("chip"); text(chip, s.phase.toUpperCase()); chip.className = "chip " + s.phase;
+    text($("timer"), fmt(s.time_left));
+    text($("mP95"), s.p95 == null ? "-" : s.p95 + " ms");
+    text($("mRps"), s.rps);
+    var want = s.hpa ? s.hpa.desired : s.pods.length;
+    text($("mPods"), s.pods.filter(function (p) { return p.state === "ready"; }).length + "/" + want);
+    text($("mCost"), "$" + s.cost.toFixed(2));
+    var thr = s.threshold, bs = info.breach_seconds;
+    $("breachFill").style.width = (s.phase === "battle" || s.phase === "over" ? Math.min(1, s.breach) * 100 : 0) + "%";
+    text($("breachText"), "BREACH p95 >= " + thr + " ms for " + bs + " s in a row: " +
+      Math.round(s.breach_seconds) + " / " + bs + " s" + (s.phase === "warmup" ? " (not counted yet)" : ""));
+    degraded(s);
+    renderNodes(s);
+    renderRail(s);
+    renderWinner(s);
+    hostButtons(s.phase);
+    spawnDots(s.dots || []);
+  }
+
+  function degraded(s) {
+    var wrap = $("degradedWrap"), msgs = [];
+    if (s.redis_error) msgs.push("Redis unreachable: events paused, retrying");
+    if (s.k8s_error) msgs.push("Cannot read Kubernetes: pods are guessed from events");
+    var el = $("degraded");
+    if (!msgs.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "degraded"; el.className = "banner"; el.setAttribute("role", "alert"); wrap.appendChild(el); }
+    text(el, msgs.join(". "));
+  }
+
+  function renderNodes(s) {
+    var byNode = {}, order = [];
+    s.nodes.forEach(function (n) { byNode[n.name] = { title: shortNode(n), ready: n.ready, pods: [] }; order.push(n.name); });
+    s.pods.forEach(function (p) {
+      var k = p.node && byNode[p.node] ? p.node : (p.node || "unscheduled");
+      if (!byNode[k]) { byNode[k] = { title: p.node ? p.node.slice(-8) : "not scheduled", ready: !!p.node, pods: [] }; order.push(k); }
+      byNode[k].pods.push(p);
+    });
+    var holder = $("nodes");
+    order.forEach(function (k) {
+      var c = colEls[k];
+      if (!c) {
+        c = document.createElement("div"); c.className = "col";
+        c.appendChild(document.createElement("h3")); var g = document.createElement("div"); g.className = "pods"; c.appendChild(g);
+        colEls[k] = c; holder.appendChild(c);
+      }
+      c.firstChild.textContent = byNode[k].title + (byNode[k].ready ? "" : " (not ready)");
+    });
+    Object.keys(colEls).forEach(function (k) { if (!byNode[k]) { colEls[k].remove(); delete colEls[k]; } });
+    var seen = {};
+    s.pods.forEach(function (p) {
+      seen[p.name] = true;
+      var el = podEls[p.name], k = p.node && byNode[p.node] ? p.node : (p.node || "unscheduled");
+      if (!el) { el = document.createElement("div"); el.appendChild(document.createTextNode("")); el.appendChild(document.createElement("small")); podEls[p.name] = el; }
+      el.className = "pod " + p.state;
+      el.firstChild.nodeValue = shortPod(p.name);
+      var label = p.state === "ready" ? (p.rps > 0 ? p.rps + "/s" : "idle") : p.state === "starting" ? "starting" : p.state === "pending" ? "Pending" : "gone";
+      text(el.lastChild, label);
+      el.title = p.reason || p.name;
+      var grid = colEls[k].lastChild;
+      if (el.parentNode !== grid) grid.appendChild(el);
+      if (goneTimers[p.name]) { clearTimeout(goneTimers[p.name]); delete goneTimers[p.name]; }
+    });
+    Object.keys(podEls).forEach(function (name) {
+      if (seen[name] || goneTimers[name]) return;
+      var el = podEls[name]; el.className = "pod terminating"; text(el.lastChild, "gone");
+      goneTimers[name] = setTimeout(function () { el.remove(); delete podEls[name]; delete goneTimers[name]; }, 4000);
+    });
+  }
+
+  function renderRail(s) {
+    $("qr").hidden = s.phase !== "lobby";
+    var lb = $("lb"); lb.textContent = "";
+    (s.leaders || []).slice(0, 5).forEach(function (r, i) {
+      var li = document.createElement("li"), d = document.createElement("span"), n = document.createElement("span"), sc = document.createElement("span");
+      d.className = "dotc"; d.style.background = r.color;
+      n.className = "nm"; n.textContent = (i + 1) + ". " + r.name + (r.bot ? " [BOT]" : "");
+      sc.className = "sc"; sc.textContent = r.score;
+      li.appendChild(d); li.appendChild(n); li.appendChild(sc); lb.appendChild(li);
+    });
+    sparkline(s);
+    var h = s.hpa;
+    text($("hpa"), h ? "HPA " + h.current + " -> " + h.desired + " (min " + h.min + ", max " + h.max + ")  CPU " + (h.cpu == null ? "-" : h.cpu + "%") : "HPA: no data");
+    var pending = s.pods.filter(function (p) { return p.state === "pending"; }).length, bots = s.players - s.humans;
+    var f = $("finale");
+    f.hidden = !(pending > 0 && bots > 0);
+    if (!f.hidden) text(f, "FINALE: " + bots + " labeled bots. HPA max " + (h ? h.max : "-") + ". " + pending + " pods are Pending.");
+  }
+
+  function sparkline(s) {
+    var svg = $("spark"), NS = "http://www.w3.org/2000/svg", vals = s.spark || [];
+    var max = Math.max(s.threshold * 1.5, Math.max.apply(null, vals.map(function (v) { return v || 0; }).concat([0])));
+    svg.textContent = "";
+    function y(v) { return 38 - (v / max) * 36; }
+    var line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", 0); line.setAttribute("x2", 120); line.setAttribute("y1", y(s.threshold)); line.setAttribute("y2", y(s.threshold));
+    line.setAttribute("stroke", "#ff4d4d"); line.setAttribute("stroke-dasharray", "3 2"); line.setAttribute("stroke-width", 0.8); svg.appendChild(line);
+    var seg = [];
+    function flush() {
+      if (seg.length > 1) {
+        var pl = document.createElementNS(NS, "polyline");
+        pl.setAttribute("points", seg.join(" ")); pl.setAttribute("fill", "none"); pl.setAttribute("stroke", "#4dabff"); pl.setAttribute("stroke-width", 1.2);
+        svg.appendChild(pl);
+      }
+      seg = [];
+    }
+    vals.forEach(function (v, i) { if (v == null) flush(); else seg.push((i * 120 / 59).toFixed(1) + "," + y(v).toFixed(1)); });
+    flush();
+  }
+
+  function renderWinner(s) {
+    var w = $("winner");
+    if (s.phase === "over" && s.banner_ms_left > 0 && s.winner) {
+      w.hidden = false; w.className = "banner " + s.winner;
+      text(w, s.winner === "players" ? "PLAYERS WIN. p95 stayed over " + s.threshold + " ms for " + info.breach_seconds + " s" : "CLOUD WINS. The autoscaler kept up");
+    } else w.hidden = true;
+  }
+
+  // ---- dots ----------------------------------------------------------------------------------
+  function spawnDots(dots) {
+    var strip = $("net").getBoundingClientRect();
+    dots.forEach(function (d) {
+      var pod = podEls[d.pod];
+      if (!pod) return;
+      if (reduced) { pod.classList.remove("pulse"); void pod.offsetWidth; pod.classList.add("pulse"); return; }
+      if (activeDots >= MAX_DOTS) return;
+      var to = pod.getBoundingClientRect();
+      var x0 = strip.left + strip.width / 2, y0 = strip.top + Math.random() * strip.height;
+      var el = document.createElement("div");
+      el.className = "dot" + (d.h ? " h" : ""); el.style.background = d.c;
+      document.body.appendChild(el); activeDots++;
+      var a = el.animate([{ transform: "translate(" + x0 + "px," + y0 + "px)" },
+        { transform: "translate(" + (to.left + to.width / 2) + "px," + (to.top + to.height / 2) + "px)" }],
+        { duration: FLIGHT_MS, easing: "ease-in" });
+      var gone = false;
+      function done() { if (gone) return; gone = true; el.remove(); activeDots--; }
+      a.onfinish = done; a.oncancel = done;
+      setTimeout(done, FLIGHT_MS + 500); // a paused or hidden tab never fires finish: never leak
+    });
+  }
+
+  // ---- stream ----------------------------------------------------------------------------------
+  function connect() {
+    var es = new EventSource("/events");
+    es.onopen = function () { text($("conn"), ""); };
+    es.onmessage = function (e) { text($("conn"), ""); try { render(JSON.parse(e.data)); } catch (x) {} };
+    es.onerror = function () { text($("conn"), "reconnecting..."); };
+  }
+
+  // ---- host bar --------------------------------------------------------------------------------
+  function toast(msg, bad) { var t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : ""; clearTimeout(toast.t); toast.t = setTimeout(function () { t.textContent = ""; }, 6000); }
+  function hostCall(action, okMsg) {
+    fetch("/host/" + action + "?key=" + encodeURIComponent(key), { method: "POST" })
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+      .then(function (a) {
+        if (a[0] === 403) return toast("Wrong host key (403)", true);
+        if (a[0] >= 400) return toast("Failed: " + (a[1].detail || a[0]), true);
+        toast(okMsg(a[1]));
+      }).catch(function () { toast("Cannot reach the board", true); });
+  }
+  function hostButtons(phase) {
+    $("bStart").disabled = !(phase === "lobby" || phase === "over");
+    $("bReset").disabled = phase === "lobby";
+    $("bSave").disabled = phase !== "over";
+  }
+  if (key) {
+    $("host").hidden = false;
+    $("bStart").onclick = function () { hostCall("start", function (j) { return "Round " + j.round + " started"; }); };
+    $("bReset").onclick = function () { hostCall("reset", function () { return "Back to lobby"; }); };
+    $("bPlayers").onclick = function () { if (confirm("Remove every player and score?")) hostCall("reset-players", function () { return "Players cleared"; }); };
+    $("bSave").onclick = function () { hostCall("save", function (j) { return "Saved " + j.saved; }); };
+    hostButtons("lobby");
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+    if (k === "h" && key) $("host").hidden = !$("host").hidden;
+  });
+
+  fetch("/info").then(function (r) { return r.json(); }).then(function (i) {
+    info = i; text($("title"), (i.title || "Tap Storm").toUpperCase()); document.title = i.title || "Tap Storm";
+    text($("joinUrl"), i.join_url);
+  }).catch(function () {});
+  connect();
+})();
+</script>
+</body>
+</html>

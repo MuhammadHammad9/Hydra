@@ -1,0 +1,360 @@
+# plan.md: Tap Storm build plan
+
+This file is the memory of the project. Claude Code reads it at the start of every session and updates it at the end. Humans read it to see progress.
+
+Every requirement, test case, goal, risk and evidence item in the PRD is cited by at least one task below, and `python scripts/check_plan_coverage.py` proves it. Feature view: `docs/features.md`. Requirement-by-requirement view: `docs/plan-traceability.md` (generated).
+
+## How to use this file
+
+1. Work on the **first unchecked task** only. Tasks are listed in build order. Do not start a later task unless the human says so.
+2. A task is done when its acceptance checks pass (test ids are defined in `docs/prd/18-testing.md`), `bash scripts/verify.sh` passes, and the `code-reviewer` subagent has no blocking findings (PRD 18.9).
+3. Tick the box and write the date and one evidence line: `- [x] T-010 (2026-12-16) TC-A-01..03 pass`. A dropped task becomes `[~]` with the reason.
+4. Put numbers in the Measurements table, not in prose. Mark anything not measured as `[M]` or `[D]`.
+5. New decisions go to `decision.md` (skill `record-decision`); blockers go to Handover below.
+6. Owners: A is the cloud operator, B is the application developer, A+B both. Hours are estimates. Tag `[AWS]` means the live stack is needed: the human runs every command that changes AWS or the cluster and Claude guides.
+7. After editing this file run `python scripts/check_plan_coverage.py`; it must print `plan coverage: COMPLETE`.
+
+## Status
+
+- Current milestone: M0 (human steps left); M1 waiting on Docker (T-013); M3 board logic done, pages and bots next; M2 Terraform offline checks
+- Current task: image builds (T-013, T-038) and the compose run (T-037) wait for Docker; next offline work: T-039 UI pass, T-021 to T-023 Terraform review, then the human steps; M0 leftovers: T-001 commit and smoke test, T-002 AWS identity, budget alarm, OBS
+- Last updated: 2026-12-15 (M0 in progress: T-003 done; T-001 needs commit and smoke test; T-002 needs Terraform, AWS CLI, AWS identity, budget alarm; see `progress.md`)
+- Open questions for the humans: Q-01 AWS account type and region, Q-02 image registry, Q-03 deadline and video length, Q-04 course container tool, Q-05 project name, Q-06 public repository rule (PRD 20.2). Defaults apply until answered (see Open questions below).
+
+## Roadmap at a glance
+
+Phases keep the PRD's milestone ids M0 to M9 so every reference in the PRD still works. Day numbers are from PRD 19.10; day 5 is buffer.
+
+| Phase | Day | Owner | Delivers | Exit proof | Goals |
+|---|---|---|---|---|---|
+| M0 Repository and tooling | 1 | A+B | Repo hygiene, secret-scan hook, tools, budget alarm, open questions settled | ruff and pytest run; `sts get-caller-identity` works; budget exists | G7 |
+| M1 API service | 1 | B | storm-api: join, fire (CPU burn), rate limit, power-up, health, events, amd64 image | TC-A-01 to TC-A-15 | G2 |
+| M2 Terraform base | 1-2 | A | VPC, security groups, ALB, k3s server, worker ASG, S3, IAM role, outputs, clean destroy | TC-I-01 to TC-I-10 | G6 |
+| M3 Board, pages, bots, local compose | 2 | B and A | Rules engine, SSE, host actions, S3 save, phone page, projector page, bots, compose, UI audit | TC-B, TC-U, TC-T, TC-E-01 | G1 |
+| M4 Manifests and first deploy | 2-3 | A (+B) | Manifests, runbook, pre-deploy gate, images pushed, app behind the ALB | TC-K-01 to TC-K-04, TC-K-09 | G6 |
+| M5 First game on AWS | 3 | A+B | A real round with phones; baseline numbers | TC-E-03, TC-K-08, TC-K-12 | G2 |
+| M6 Tuning and the two-loop finale | 4 | A+B | Balanced constants, finale with Pending pods and a new worker, self-healing, resilience | TC-L-01 to TC-L-10, TC-K-05 to TC-K-07, TC-K-10, TC-K-11 | G2, G3, G4 |
+| M7 Security proofs | 4 | A | Three on-camera proofs and supporting checks | TC-S-01 to TC-S-10 | G5 |
+| M8 Rehearsal, video, viva, demo day | 4-5 | A+B | Ten rehearsal rounds, recorded video, viva crib, demo-day checklist | TC-L-04, TC-E-02, TC-E-04 | G1, G3 |
+| M9 Report, evidence, teardown | 5 | A+B | Evidence pack, report, rebuild from scratch, destroy, hand-in package | TC-E-05, TC-E-06, TC-I-09 | G6, G7 |
+
+## Rules that apply to every phase
+
+- **Order.** M1 and M2 run in parallel (different students). M3 runs beside T-040 and T-042. M7 can run while M6 waits for people. M5 needs M4, M6 needs M5, M8 needs M6, M9 needs M8 (PRD 19.5).
+- **Gates (PRD 19.8).** Commit: ruff, pytest, secret scan. Milestone: its exit tests and the reviewer subagent. Before apply: `terraform fmt -check`, `validate`, a human reads the plan, budget alarm exists. Before deploy: T-043. Before demo: T-084.
+- **Review rule (PRD 19.6).** The person who did not write or generate a part reads it before the milestone is closed.
+- **Tuning (M6).** One variable at a time; record every run.
+- **Evidence while working.** Collect each E-item when it is produced (tracker below).
+- **Never dropped (PRD 19.9).** Security proofs, the two-loop finale, labeled bots, destroy and empty-list checks.
+- **Cost.** The stack exists only during `[AWS]` tasks; every AWS session ends with `terraform destroy` and the empty-list checks (NFR-CO-03).
+- **Stop conditions.** A requirement conflicts with another, a command needs credentials, or the same check fails twice: write a Handover note and ask.
+
+## Phases and tasks
+
+### M0 Repository and tooling  (owner A+B, day 1)
+
+**Goal.** Empty but runnable repo; tools installed; accounts ready.  
+**Exit criteria.** `ruff` and `pytest` run on an empty project; `aws sts get-caller-identity` works; budget alarm exists; Q-01 to Q-06 answered.  
+**Watch.** R-09 secrets in Git, R-13 scope creep, R-16 one student away, R-17 tool versions move.
+
+- [ ] **T-001** (A+B, 0.5 h) Start the repository from the kit: enable the hook (`git config core.hooksPath .githooks`), confirm `.editorconfig`, `.gitattributes` (LF for scripts), `.gitignore` and `pyproject.toml`, install ruff and pytest, first commit  
+  Progress 2026-12-15: kit files copied into the repo root; `.gitattributes` and `.editorconfig` added; hook enabled and shown to block a staged kubeconfig file (the fake `.pem` variant was not run: the project's own rule denies creating `*.pem`). Python 3.12.10 installed (winget, user scope); `.venv` built with it; ruff 0.17.7 and pytest 9.2.0 installed; `ruff check` and `ruff format --check` pass (the checker script needed formatting fixes); pytest finds no tests yet. Left: kit smoke test in a fresh `claude` session (human), first commit (human approval pending). Log: `progress.md`.  
+  Requirements: FR-S-04, NFR-MT-04, NFR-MT-05, NFR-SC-03, R-13, R-14. Acceptance: `git status` shows no ignored files; `ruff check .` passes; `bash scripts/verify.sh` runs (checks without inputs are skipped); a staged fake `.pem` is blocked by the hook (early run of TC-S-04); `python scripts/check_plan_coverage.py` prints COMPLETE; kit smoke test in a fresh `claude` session: `/memory` shows CLAUDE.md with AGENTS.md, plan.md and decision.md imported, `/agents` lists code-reviewer, infra-checker and test-writer, and the skills list shows all 16 skills (scope creep and drift are caught by these files and the reviewer, so they must load).
+- [ ] **T-002** (A+B, 1 h) [AWS] Install and verify tools (Git, Python 3.12, Docker with buildx, Terraform, AWS CLI v2, kubectl, OBS); verify AWS identity; create the budget alarm at $5 with email  
+  Laptop check 2026-12-15 (the machine this plan was prepared on): present Git, Docker Desktop, kubectl, Node, Python 3.14 and 3.11; missing Terraform, AWS CLI v2, ruff, pytest; OBS not checked. Build the venv with Python 3.12 (`py -3.12 -m venv .venv`) to match the images; the pinned stack of D-032 is not tested on 3.14. Windows install commands: PRD Appendix H.2.  
+  Requirements: NFR-CO-02, NFR-CO-04, NFR-MT-05, G7, R-08, R-17. Acceptance: every version command in H.2 succeeds; `aws sts get-caller-identity` prints the right account; the budget exists and emails at $5. Evidence: E-05.
+- [x] **T-003** (A+B, 0.5 h) Answer open questions Q-01 to Q-06, confirm or change D-042 (phone poll period), record each in `decision.md`  
+  Done 2026-12-15: the human kept every default; recorded as D-044; D-001 and D-002 settled. The repo visibility of Hydra is still for the human to confirm before the first push.  
+  Requirements: PRD 3.6 and 20.2, D-001, D-002. Acceptance: D-001 and D-002 settled or explicitly defaulted; Q-06 answered before anything more is pushed to GitHub (is the repo private?); `GAME_TITLE` chosen (the GitHub repo is already named Hydra, one of the candidates in Q-05).
+
+### M1 API service  (owner B, day 1)
+
+**Goal.** `storm-api` passes all TC-A tests locally.  
+**Exit criteria.** TC-A-01 to TC-A-15 pass against fakeredis; image builds for linux/amd64 and runs as uid 10001.  
+**Watch.** R-07 image architecture, R-10 probe tightness depends on this code, R-14 agent drifts from the PRD.  
+**Files.** `services/api/app.py`, `requirements.txt`, `Dockerfile`, `tests/`.
+
+- [x] **T-010** (B, 1 h) API: settings object, ASGI latency middleware, 1 KB body limit, `GET /api/health`, `POST /api/join`  
+  Requirements: FR-A-01, FR-A-02, FR-A-03, FR-A-10, FR-A-12, FR-A-14, FR-S-08, FR-S-09, NFR-PF-01, NFR-MT-01, NFR-MT-02. Acceptance: TC-A-01, TC-A-02, TC-A-03, TC-A-14 pass; health answers in under 50 ms while threads are busy.
+  Done 2026-12-15 (reviewed, fixes applied): TC-A-01, TC-A-02, TC-A-03, TC-A-14 pass; health under 50 ms with 40 busy threads (needs the 0.5 ms GIL switch interval, D-045). Local run, fakeredis; not yet on the pod.
+- [x] **T-011** (B, 1.5 h) API: `POST /api/fire` with `burn_cpu`, rate limit, one-pipeline score and publish, 30 s player cache; no per-tap logging; the API never gates by phase  
+  Requirements: FR-A-04, FR-A-05, FR-A-06, FR-A-07, FR-A-08, FR-A-11, FR-A-13, FR-G-07, FR-G-14, NFR-PF-02, NFR-PF-06. Acceptance: TC-A-04 to TC-A-08 and TC-A-11 to TC-A-13 pass; a unit test proves the fire path logs nothing (static half of TC-K-12; the live half is in T-051).
+  Done 2026-12-15 (reviewed, fixes applied): TC-A-04 to TC-A-08, TC-A-11 to TC-A-13 pass; fire path logs nothing (test_fr_a_13). Local run, fakeredis; not yet on the pod.
+- [x] **T-012** (B, 0.5 h) API: `POST /api/power` with round id and NX key  
+  Requirements: FR-A-09, FR-G-08. Acceptance: TC-A-09, TC-A-10, TC-A-15 pass.
+  Done 2026-12-15 (reviewed, fixes applied): TC-A-09, TC-A-10, TC-A-15 pass. Local run, fakeredis; not yet on the pod.
+- [ ] **T-013** (B, 1 h) API: `requirements.txt` (pinned), Dockerfile (python:3.12-slim, uid 10001), local amd64 build  
+  Requirements: FR-K-12, NFR-MT-03, NFR-SC-04, D-024, D-032. Acceptance: image under 200 MB; built with `--platform linux/amd64`; `docker run` as uid 10001; `/api/health` answers.
+
+### M2 Terraform base  (owner A, days 1-2)
+
+**Goal.** Whole AWS stack builds and destroys cleanly.  
+**Exit criteria.** TC-I-01 to TC-I-10 pass; `kubectl get nodes` shows server and one worker Ready; destroy leaves nothing.  
+**Watch.** R-01 Learner Lab cannot create IAM roles, R-06 bootstrap fails on a fresh account, R-08 forgotten stack, R-17 provider changes, R-18 ALB unhealthy at first apply (expected).  
+The files in `infra/` are reference drafts: parsed, never planned. Expect small fixes; record each in Handover.
+
+- [x] **T-020** (A, 1 h) Terraform: provider, variables with validation, lookups (zones that offer the type, Ubuntu 24.04 AMI), VPC, subnets, route table  
+  Requirements: FR-I-02, NFR-MT-06. Acceptance: `terraform fmt -check` and `validate` pass; plan shows network resources only; the infra-checker subagent has no blocking findings.
+  Done 2026-12-15: `terraform fmt -check` and `validate` pass (after `terraform init -backend=false`); independent review found no blocking issues and its fixes are applied (AMI drift guard, IAM profile dependency, IPv4-only /32 check, project name rule, userdata curl checks). `terraform plan` needs AWS credentials and was not run, so 'plan shows network resources only' and the 27/24 resource counts are unverified.
+- [ ] **T-021** (A, 1 h) [AWS] Terraform: security groups, key pair and sensitive file, S3 bucket and public access block, gated IAM role and profile  
+  Requirements: FR-I-03, FR-I-08, FR-I-09, FR-I-11, FR-S-05, FR-S-06, NFR-SC-01, NFR-SC-02. Acceptance: TC-I-03 and TC-I-07 pass after apply; TC-I-10 passes (plan with `existing_instance_profile` set shows 24 resources and no IAM); the S3 policy has no wildcard.
+- [ ] **T-022** (A, 1 h) [AWS] Terraform: k3s token, server instance with user data, ALB, target group, server attachment, listener  
+  Requirements: FR-I-04, FR-I-07, R-06. Acceptance: bootstrap log `/var/log/tapstorm-bootstrap.log` read if the node does not join; TC-I-04 (IMDSv2 required, hop limit 2) and TC-I-06 (listener 80, health path `/api/health`, idle timeout 120) pass; server Ready; `curl` to the ALB returns 503 (no healthy target yet; expected, R-18).
+- [ ] **T-023** (A, 1 h) [AWS] Terraform: launch template, Auto Scaling Group, target-tracking policy, outputs  
+  Requirements: FR-I-05, FR-I-06, FR-I-10. Acceptance: TC-I-05 and TC-I-08 pass; one `agent-i-...` node Ready. Evidence: E-02.
+- [ ] **T-024** (A, 1 h) [AWS] Run the full cycle once: plan (27 resources), apply, connect kubectl, destroy, empty-list checks  
+  Requirements: FR-I-01, FR-I-12, NFR-CO-01, NFR-CO-03, G6, G7, R-15. Acceptance: the real time M2 took is compared with its 5 h estimate (more than twice means start dropping items per the contingency list); TC-I-01, TC-I-02 (subnet zones come from the offerings lookup) and TC-I-09 pass; plan count, apply time and cost rate written to Measurements. Evidence: E-01.
+
+### M3 Board, pages, bots, local compose  (owner B and A, day 2)
+
+**Goal.** A full round plays locally with bots and a phone.  
+**Exit criteria.** TC-B-01 to TC-B-15, TC-U-01 to TC-U-20 (local), TC-T-01 to TC-T-04 and TC-E-01 pass.  
+**Watch.** R-11 players do not understand the game, R-12 bots mistaken for people, R-13 scope creep, R-14 drift from the PRD.  
+**Files.** `services/board/` (app.py, static/play.html, static/board.html, tests/), `tools/`, `docker-compose.yml`, `dev/nginx.conf`.
+
+- [x] **T-030** (B, 1 h) Board: settings, state structures, `percentile`, rules engine with an injectable clock, test helpers (`tests/fake_clock.py`, `tests/load_profile.py`)  
+  Requirements: FR-G-01, FR-G-02, FR-G-03, FR-G-04, FR-G-05, FR-G-06, FR-G-12, NFR-MT-01. Acceptance: TC-B-01 to TC-B-05 pass; the percentile tests pin n=5, n=21 (index 19) and the half-way cases n=11 and n=31 of Python's `round()` so a refactor cannot change them (D-039).
+  Done 2026-12-15 (reviewed, fixes applied): TC-B-01 to TC-B-05 pass (percentile pins n=5, 11, 21, 31; rules engine on a fake clock). Local run with fakeredis and moto; not yet on the cluster.
+- [x] **T-031** (B, 1.5 h) Board: background tasks, snapshot builder with peak tracking, SSE endpoint with bounded queues, `/lite`, `/info`, `/qr.svg`, `/healthz`  
+  Requirements: FR-B-04, FR-B-12, FR-G-11, NFR-PF-03, NFR-PF-05, NFR-PF-10. Acceptance: TC-B-08 to TC-B-11, TC-B-14, TC-B-15 pass; peak ready pods and peak requests per second are in the snapshot; board CPU under 100 SSE clients is measured on AWS in T-051.
+  Done 2026-12-15 (reviewed, fixes applied): TC-B-08 to TC-B-11, TC-B-14, TC-B-15 pass (SSE framing, slow client, snapshot under 8 KB, QR, info, lite). Board CPU with 100 clients is still to be measured in T-051. Local run with fakeredis and moto; not yet on the cluster.
+- [x] **T-032** (B, 0.5 h) Board: Kubernetes reader (pods, HPA, nodes) with `K8S_MODE=off` fallback; degraded-state data for the banners  
+  Requirements: FR-B-05, FR-B-08, FR-B-13, NFR-AV-03, NFR-AV-04. Acceptance: TC-B-12 passes (Kubernetes read fails: game continues with `k8s_error`; Redis stops: `redis_error`, resubscribe within 1 s).
+  Done 2026-12-15 (reviewed, fixes applied): TC-B-12 passes (Kubernetes read failure keeps the game running with `k8s_error`; Redis outage sets `redis_error` and resubscribes in about 1 s). `read_cluster` itself is untested against a real API server. Local run with fakeredis and moto; not yet on the cluster.
+- [x] **T-033** (B, 0.5 h) Board: host endpoints (start, reset, reset-players, save to S3), leaderboard freeze, result schema  
+  Requirements: FR-H-01, FR-H-02, FR-H-03, FR-H-04, FR-H-06, FR-H-07, FR-G-09, FR-G-10, FR-G-14, FR-R-01, FR-R-02, FR-R-03, FR-R-04, FR-S-03, FR-S-09. Acceptance: TC-B-06, TC-B-07, TC-B-13 pass; scores keep rising after OVER while the frozen leaderboard stays; the host key never appears in a log line; key compared with `hmac.compare_digest`.
+  Done 2026-12-15 (reviewed, fixes applied): TC-B-06, TC-B-07, TC-B-13 pass (moto S3; host key via constant-time compare, never logged by the app; the Dockerfile turns the uvicorn access log off). Local run with fakeredis and moto; not yet on the cluster.
+- [x] **T-034** (B, 1 h) Phone page: P1 to P5, fire loop, power-up, offline handling, wake lock, polls `/lite` every 2 s (D-042)  
+  Requirements: FR-P-01, FR-P-02, FR-P-03, FR-P-04, FR-P-05, FR-P-06, FR-P-07, FR-P-08, FR-P-09, FR-P-10, FR-P-11, FR-P-12, FR-P-13, FR-P-14, FR-G-13, FR-S-07, NFR-UX-01, NFR-UX-02, NFR-UX-03, NFR-UX-04, NFR-UX-05, NFR-UX-08. Acceptance: TC-U-01 to TC-U-10 and TC-U-20 pass on an emulated phone (360x640 and 390x844).
+  Done 2026-12-15: driven in the browser pane at 375x812 against a local stack (fake Redis, real API and board, K8S off): TC-U-01 (join, inline errors), -02 (reload keeps player), -03 (phase follows host), -04 (21 requests in 2 s, 1 in flight at most, none after release, context menu blocked), -06 (power-up 10 s then USED), -07 (removed player gets P5), -08 (offline banner at 13 s, recovers, player kept), -09 (result screen), -20 (XSS name shown as text) behave as specified. Not run: 360x640, 390x844 and 320x568 sizes, real touch input, iOS Safari, wake lock (TC-U-05 rank is partly met: score is counted on the phone, rank appears on the result screen only; see D-046). Two static checks added to the board tests.
+- [x] **T-035** (A, 1.5 h) Projector page: layout, pod boxes by state, dots, leaderboard, sparkline, breach bar, HPA line, degraded banner, host bar, winner banner, reduced motion, shortcuts  
+  Requirements: FR-B-01, FR-B-02, FR-B-03, FR-B-04, FR-B-05, FR-B-06, FR-B-07, FR-B-08, FR-B-09, FR-B-10, FR-B-11, FR-B-12, FR-B-13, FR-B-14, FR-B-15, FR-B-16, FR-H-05, FR-H-08, FR-G-13, FR-S-07, NFR-UX-04, NFR-UX-05, NFR-UX-06, NFR-UX-07, NFR-UX-09, NFR-UX-10. Acceptance: TC-U-11 to TC-U-20 pass locally; no scroll at 1920x1080 and 1280x720; DOM never above 300 dots.
+  Done 2026-12-15 (local, browser pane): live stream checked with 8 labeled bots (leaderboard, sparkline, header, host buttons by phase); layout, pod states (ready, starting, pending, terminating), node columns, HPA line, finale card, degraded banner, winner banner (shown while `banner_ms_left` > 0), dot cap (400 sent, 300 in the DOM) checked with synthetic snapshots at 1920x1080 and 1280x720: no scroll. Not run: F/H shortcuts, reduced-motion emulation, QR from a real host, reconnect after killing the board (TC-U-16 is a platform test), fullscreen, delay from tap to dot (needs the pod, T-051). Static page checks added to the board tests.
+- [x] **T-036** (A, 0.5 h) Bot tool, results graph script, `tools/requirements.txt`  
+  Requirements: FR-T-01, FR-T-02, FR-T-03, FR-T-04, FR-T-05, FR-T-06, FR-T-07, FR-T-08, FR-R-05, R-12. Acceptance: TC-T-01 to TC-T-04 pass; every bot appears as `BOT-<tag>-NN`; matplotlib is kept out of the service images; TC-E-06 is run later in T-090.
+  Done 2026-12-15: TC-T-01 to TC-T-04 pass against an in-process fake of the public API; TC-E-06 figure written from a sample result (PNG). Bots only use join, fire and power; the server forces the `BOT-` prefix. Not yet run against the real API over HTTP (needs T-037 compose or the pod); FR-T-07 (100 bots at 2/s) is for T-061.
+- [ ] **T-037** (B, 1 h) `docker-compose.yml`, `dev/nginx.conf`; play a full local round with 6 bots and one phone  
+  Requirements: PRD 10.8, NFR-MT-05. Acceptance: TC-E-01 passes; with no autoscaler locally, 5 bots at 8 requests per second make the players win (expected local result); runs from PowerShell and Git Bash.
+  Progress 2026-12-15: `docker-compose.yml` and `dev/nginx.conf` written (two API replicas with distinct pod names, nginx playing the Ingress, SSE unbuffered); YAML parsed, nginx and compose NOT run (Docker paused), so TC-E-01 is unverified. A reviewer's wording and pod-name findings are fixed.
+- [ ] **T-038** (B, 0.5 h) Board Dockerfile, pinned requirements, amd64 build  
+  Requirements: FR-K-12, NFR-MT-03, NFR-SC-04, D-024, D-032. Acceptance: image under 250 MB; runs as uid 10001; built with `--platform linux/amd64` (R-07).
+- [ ] **T-039** (A+B, 1 h) UI quality and accessibility pass over both pages  
+  Requirements: NFR-UX-01, NFR-UX-02, NFR-UX-03, NFR-UX-04, NFR-UX-05, NFR-UX-06, NFR-UX-07, NFR-UX-08, NFR-UX-09, NFR-UX-10, FR-P-13, FR-P-14, FR-B-14, FR-B-16, FR-S-07, R-11. Acceptance: the 8-item checklist of PRD 11.10 is ticked; TC-U-02, TC-U-08, TC-U-17, TC-U-18 re-run; contrast at least 4.5:1; layout holds at 320x568 and in landscape; someone who did not write the pages plays P1 to P5 cold (dry run of TC-E-02, G1). Evidence: E-07 (local screenshots), E-17.
+  Progress 2026-12-15 (automated half only): phone page fits 320x568 without scroll (fire button 204 px, 64 percent of the width), has a landscape layout (button left, stats right, 568x320, no scroll); contrast of every text pair computed: all at least 4.5:1 after fixing white-on-red (3.3:1) on the BATTLE chip and the offline banner (now dark text, 6.0:1; the PRD wireframe says white text, NFR-UX-04 wins); board: `H` hides the host bar, host bar absent without `?key=`, QR visible in lobby at 1280x720, no scroll. Left open: the cold read by someone who did not write the pages (needs a person), reduced-motion emulation, `F` fullscreen, Playwright-free checklist items 1 and 7 on a real phone, E-17 screenshots.
+
+### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
+
+**Goal.** App runs in the cluster behind the ALB.  
+**Exit criteria.** TC-K-01 to TC-K-04 and TC-K-09 pass; ALB targets healthy; `curl $ALB/api/health` returns JSON.  
+**Watch.** R-04 venue network buffers SSE, R-07 image architecture, R-10 probes, R-18 ALB unhealthy until pods are ready.  
+The files in `k8s/` are reference drafts: schema-checked, never applied.
+
+- [x] **T-040** (A, 2 h) Check and finish manifests 00 to 60 (RBAC, ClusterRole for nodes, probes, security contexts, NetworkPolicy); write `k8s/secrets.md`; validate  
+  Requirements: FR-K-01, FR-K-02, FR-K-03, FR-K-04, FR-K-05, FR-K-06, FR-K-07, FR-K-08, FR-K-09, FR-K-10, FR-K-11, FR-K-12, FR-K-13, NFR-SC-02, NFR-SC-04, NFR-MT-06, R-10. Acceptance: probe numbers equal D-036; `kubernetes-validate --strict -k 1.31.0 k8s/*.yaml` passes; TC-K-02 passes statically (no `replicas:` on the API, requests 250m, limits 500m); infra-checker has no blocking findings; placeholders listed for the human, never invented.
+  Done 2026-12-15: `kubernetes-validate --strict -k 1.31.0` passes on all 7 manifests (run per file); 19 static tests in `tools/tests/test_manifests.py` pass (no `replicas` on the API, 250m/500m, probes equal D-036, RBAC verbs, NetworkPolicy, hardening); `k8s/secrets.md` written. Reviewer notes kept: Redis runs as uid 999 with a read-only root file system [D], so a CrashLoop in T-041 means try removing `readOnlyRootFilesystem`; `AWS_REGION` and `COST_PER_HOUR` must be checked against the real region before apply. infra-checker-style review done by an independent agent; nothing applied.
+- [ ] **T-042** (A, 1 h) Operator runbook `docs/ops/runbook.md`: start, demo and end checklists, ASG pin and finale commands (bash and PowerShell), tuning commands, troubleshooting links  
+  Requirements: PRD 17.3, 13.5, 14.10, NFR-CO-03, NFR-CO-04, R-08. Acceptance: a second person can follow it without help; the Windows variants of PRD Appendix H.3 are included (HPA patch by file edit, Secret by `[guid]`).
+  Progress 2026-12-15: `docs/ops/runbook.md` written with bash and PowerShell variants and who runs each command; reviewer findings fixed (no host-key read-back, `WORK_MS` set on both deployments, post-finale ASG pin needs desired capacity, wider empty-list checks). Left open: a second person has not followed it, and every command is [D] until the live stack exists.
+- [ ] **T-043** (A, 0.5 h) Pre-deploy gate (PRD 19.8): dependency audit, secret check, placeholders, image architecture  
+  Requirements: FR-S-04, FR-S-10, NFR-SC-03, R-07, R-09. Acceptance: TC-S-10 (`pip-audit` on the pinned requirements) and TC-S-04 (no ignored file tracked, scan passes) pass; `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` lists only what the human will fill; `docker image inspect` shows linux/amd64 for both images; budget alarm exists; the human has read `terraform plan`.
+  Progress 2026-12-15: `pip-audit` full-resolve audit clean after D-047 (it found 6 advisories in starlette before); `check_secrets.sh` OK. Left: `grep YOUR_|REPLACE_` list for the human (see `k8s/secrets.md`), `docker image inspect` (Docker paused), budget alarm, human reads `terraform plan`.
+- [ ] **T-041** (A+B, 2 h) [AWS] Push images (B), fill placeholders, create the Secret by command, deploy, check every layer with the curl sequence  
+  Requirements: FR-K-14, FR-A-14, FR-K-01, FR-K-11, FR-B-12. Acceptance: TC-K-01, TC-K-03, TC-K-04, TC-K-09 pass (SSE through the ALB arrives about 4 per second); ALB targets healthy. Evidence: E-03, E-04, E-06.
+
+### M5 First game on AWS  (owner A+B, day 3)
+
+**Goal.** A real round with real phones on AWS; baseline numbers recorded.  
+**Exit criteria.** TC-E-03 and TC-K-08 pass; baseline p95 and pod counts written to Measurements.  
+**Watch.** This is the riskiest block: code, images and cluster meet for the first time. Protect it.
+
+- [ ] **T-050** (A+B, 2 h) [AWS] Play the first real round on AWS with phones; fix wiring problems found  
+  Requirements: FR-G-01, FR-G-02, FR-G-03, FR-G-04, FR-B-04. Acceptance: TC-E-03 passes; the QR code shows the ALB address (set `PUBLIC_URL` if not). Evidence: E-07 (lobby, battle, over).
+- [ ] **T-051** (A+B, 1 h) [AWS] Record baseline numbers: time to first scale-up, peak pods, p95 at 60 s, tap cost, health latency, dot delay, board CPU with 100 SSE clients, ALB and SSE behaviour; RBAC proofs  
+  Requirements: NFR-PF-01, NFR-PF-02, NFR-PF-04, NFR-PF-08, NFR-PF-10, FR-A-13, G2. Acceptance: TC-K-08 (four `auth can-i` answers) and TC-K-12 (no per-tap log lines in `kubectl logs`) pass; all numbers in Measurements. Evidence: E-17.
+
+### M6 Tuning and the two-loop finale  (owner A+B, day 4)
+
+**Goal.** The game is close; both loops demonstrated and timed.  
+**Exit criteria.** TC-L-01 to TC-L-03, TC-L-05 to TC-L-10, TC-K-05 to TC-K-07, TC-K-10, TC-K-11 pass; timings recorded.  
+**Watch.** R-02 unbalanced game, R-03 model wrong, R-05 ASG does not add a machine in time, R-10 pods restart under load, R-15 estimates too low.
+
+- [ ] **T-060** (A+B, 2.5 h) [AWS] Pin the ASG to 1; Run A and Run B; tune one knob at a time until the stopping rule of PRD 15.3 is met  
+  Requirements: FR-G-03, FR-G-04, FR-G-12, FR-K-05, G2, G3, R-02, R-03, R-10. Acceptance: TC-L-01, TC-L-02, TC-L-03, TC-L-05, TC-K-05, TC-K-06, TC-K-07 pass; final constants recorded and a decision superseding D-038 written; manifests match what was tested. Evidence: E-07, E-08, E-11.
+- [ ] **T-061** (A+B, 1.5 h) [AWS] Finale: raise ASG max and HPA max, 100 bots for 10 minutes, record Pending pods, the new machine and scale-in times  
+  Requirements: FR-B-07, FR-B-08, FR-K-14, FR-T-07, NFR-PF-07, NFR-PF-09, G4, R-05. Acceptance: TC-L-06, TC-L-07, TC-L-08, TC-L-10 pass; timings recorded; ASG pinned back to 1 and stale nodes deleted. Evidence: E-09, E-10.
+- [ ] **T-062** (A, 1 h) [AWS] Machine self-healing: terminate one worker, time the ALB reaction and the replacement  
+  Requirements: FR-I-05, NFR-AV-02. Acceptance: TC-L-09 and TC-K-11 pass (ALB target unhealthy in about 20 s, game continues, ASG launches a replacement); times recorded.
+- [ ] **T-063** (A+B, 1 h) [AWS] Resilience runs: delete one API pod mid-round, restart Redis, restart the board  
+  Requirements: NFR-AV-01, NFR-AV-03, NFR-AV-04. Acceptance: TC-K-10 passes (no visible outage, new pod within 30 s); platform runs of TC-B-12 (board resubscribes within 1 s) and TC-U-16 (pages reconnect within 4 s) pass.
+
+### M7 Security proofs  (owner A, day 4)
+
+**Goal.** Three proofs plus supporting checks captured.  
+**Exit criteria.** TC-S-01 to TC-S-10 pass or have a documented Learner Lab exception.  
+**Watch.** R-01 Learner Lab profile is broader than the proof expects: say so and show the Terraform policy.
+
+- [ ] **T-070** (A, 1.5 h) [AWS] The three on-camera proofs: S3 least privilege, NetworkPolicy isolates Redis, protected host buttons  
+  Requirements: FR-S-01, FR-S-02, FR-S-03, FR-I-09, FR-K-10, FR-H-06, G5, R-01. Acceptance: TC-S-01, TC-S-02, TC-S-03 pass (or the Learner Lab exception is stated on camera); commands run exactly as in PRD 16.4; clips or screenshots saved. Evidence: E-12, E-13, E-14.
+- [ ] **T-071** (A, 1 h) [AWS] Supporting security checks: secrets in Git, admin ports, container hardening, IMDSv2, public access block, data stored, dependency audit, XSS  
+  Requirements: FR-S-04, FR-S-05, FR-S-06, FR-S-07, FR-S-08, FR-S-09, FR-S-10, NFR-SC-01, NFR-SC-02, NFR-SC-03, NFR-SC-04, NFR-SC-05, R-09. Acceptance: TC-S-04 to TC-S-10 pass or each exception is noted; the public surface is exactly ALB port 80 plus SSH and 6443 from one /32 (NFR-SC-05). Evidence: E-15, E-16.
+
+### M8 Rehearsal, video, viva, demo day  (owner A+B, days 4-5)
+
+**Goal.** Ten rehearsal rounds, a recorded demo video, both students ready for the viva and the live demo.  
+**Exit criteria.** TC-L-04, TC-E-02 and TC-E-04 pass; video of about 7 minutes exists; viva crib written.  
+**Watch.** R-04 venue network, R-11 players do not understand the game, R-12 bots mistaken for people, R-16 one student away.
+
+- [ ] **T-080** (A+B, 2 h) [AWS] Rehearse with 2 to 4 real people; ten rounds; keep win counts in the Rehearsal log  
+  Requirements: G1, G3, R-11. Acceptance: TC-L-04 (each side wins at least 3 of 10) and TC-E-02 (a first-time player scans and fires within 30 s) pass. Evidence: E-18.
+- [ ] **T-081** (A+B, 2 h) [AWS] Video script, OBS layout, several takes with labeled bots (PRD H.5)  
+  Requirements: FR-T-02, NFR-AV-06, R-12. Acceptance: TC-E-04 passes; one complete take exists before the live demo (fallback); caption "BOT" on screen whenever bots run; no key, host key or `.pem` visible.
+- [ ] **T-082** (B, 1 h) Edit the video to about 7 minutes with captions that say when bots run  
+  Requirements: FR-T-02, NFR-AV-06. Acceptance: exported and watched once end to end; scenes follow PRD H.5. Evidence: E-20.
+- [ ] **T-083** (A+B, 1 h) Viva crib `docs/viva.md`: answers to PRD 20.4 Q1 to Q16 with measured numbers; mock viva both ways  
+  Requirements: PRD 20.4 and Appendix H (viva readiness), NFR-AV-05, R-16. Acceptance: each student answers all 16 questions in about 30 seconds each; no number tagged [M] is presented as measured; the single control plane, HTTP only, one Redis and the node-wide role are named as conscious shortcuts (PRD 3.4).
+  Progress 2026-12-15: `docs/viva.md` drafted for all 16 questions with evidence ids and honest tags ([U] unit-tested against fakes, [D], [M]); shortcuts, changes from the PRD and a blank numbers table included; independent review fixed (no overstated isolation claims, no rehearsal claimed as done). Left open: fill the numbers after T-051, T-060 and T-061, and the mock vivas with both students.
+- [ ] **T-084** (A+B, 1 h) [AWS] Demo-day readiness (PRD H.7): stack applied the day before, rehearsal on the venue network, hotspot, ASG pinned, finale commands in a text file, fallback video on the laptop  
+  Requirements: NFR-AV-06, R-04, R-05, R-08. Acceptance: every H.7 item ticked; `curl -N $ALB/events` shows steady chunks on the venue network (not bursts); host key typed on the host laptop only. Skill: `/demo-day`.
+
+### M9 Report, evidence, teardown  (owner A+B, day 5)
+
+**Goal.** Deliverables complete; stack destroyed and rebuilt once.  
+**Exit criteria.** TC-E-05, TC-E-06 and TC-I-09 pass; evidence checklist (PRD Appendix H) is complete.  
+**Watch.** R-08 forgotten stack, R-09 key or state pushed to Git.
+
+- [ ] **T-090** (A+B, 1.5 h) Collect all evidence items and generate the results graph from S3  
+  Requirements: FR-R-05, NFR-PF-04. Acceptance: TC-E-06 passes (figure matches the saved JSON); every item of the tracker below is have or not-applicable with a reason. Evidence: E-01 to E-21 reviewed; E-11, E-17.
+- [ ] **T-091** (A+B, 2 h) Write the report from the outline in PRD Appendix H.6  
+  Requirements: PRD H.6, NFR-AV-05, NFR-CO-01, G1, G2, G3, G4, G5, G6, G7. Acceptance: both students can explain every section; every number in sections 6 to 9 comes from Measurements or a saved file; limitations (PRD 3.4 and 20.3) are listed honestly.
+- [ ] **T-092** (A, 1 h) [AWS] Destroy and rebuild from the written steps only, then final destroy and empty-list checks  
+  Requirements: FR-I-12, NFR-CO-03, NFR-CO-04, G6, G7, R-08. Acceptance: TC-E-05 (rebuild in under 25 minutes using only the runbook) and TC-I-09 (both lists print `[]`) pass; total cost written to Measurements. Evidence: E-19, E-21.
+- [ ] **T-093** (A+B, 0.5 h) Hand-in package and final hygiene (PRD H.1 and H.8)  
+  Requirements: FR-S-04, NFR-SC-03, R-09. Acceptance: repository, video, report and evidence pack are in place; `git ls-files` shows no `.pem`, state, tfvars, kubeconfig or key; any key ever shown on screen is rotated or deleted; the repo's visibility matches the answer to Q-06.
+
+## Stretch backlog (COULD, not scheduled)
+
+Not tasks. Start one only when a human asks, after M9 is safe. Drop order under time pressure is PRD 19.9.
+
+- S-01 GitHub Actions CI running ruff, pytest, terraform fmt and validate, kubernetes-validate and the secret scan, with no secrets (PRD 2.5).
+- S-02 Playwright UI tests replacing the manual TC-U checklist (D-031; first thing dropped in 19.9).
+- S-03 Practice taps on P2 in the lobby (PRD 11.5; FR-P-08 keeps the button disabled until then).
+- S-04 Terraform variables `worker_min`, `worker_max`, `asg_target_cpu` (PRD 13.2).
+- S-05 Remote Terraform state (PRD 13.7).
+- S-06 Pre-baked AMI if `get.k3s.io` is unreachable (assumption A-04).
+- S-07 Egress NetworkPolicy blocking 169.254.169.254 for API pods (threat T12).
+
+## Contingency: what to drop, in order (PRD 19.9)
+
+1. Playwright UI tests (use the manual checklist). 2. `results_graph.py` and the report graph (FR-R-05, Could). 3. Reduced motion and keyboard shortcuts on the board (FR-B-14, FR-B-16). 4. Sparkline (FR-B-10). 5. Machine self-healing test T-062 (argue it in the viva). 6. Rebuild from scratch T-092 (TC-E-05). If M2 takes more than twice its estimate, start dropping at once. **Never dropped:** security proofs, the finale, labeled bots, destroy and empty-list checks.
+
+## Open questions and PRD conflicts
+
+Defaults apply until a human answers; Claude records the assumption and does not stop for these.
+
+| ID | Question | Default used | Settled in |
+|---|---|---|---|
+| Q-01 | AWS account type and region | Personal account, `ap-south-1` | T-003 |
+| Q-02 | Docker Hub or GHCR | Docker Hub, public | T-003 |
+| Q-03 | Deadline, report format, video length | 3-day plan, 7 minute video | T-003 |
+| Q-04 | Course container unit tool | Not required; k3s justified in D-003 | T-003 |
+| Q-05 | Display name (Tap Storm, Hydra, Crowd vs Cloud); the GitHub repo is already called Hydra | `GAME_TITLE=Tap Storm` | T-003 |
+| Q-06 | Public repository required for grading | Private until grading is done | T-003 |
+| C-1 | PRD conflict: phones poll `/lite` every 2 s (FR-P-05, J1, 8.5, 9.5) or every 1 s (D-007, Appendix C.3, old AGENTS.md) | 2 s, recorded as D-042 | T-003 |
+| C-2 | The kit's permission rules are written for the Bash tool; this machine also has a PowerShell tool, so `.claude/settings.json` carries mirrored PowerShell rules [D: not yet exercised] | Mirrored rules kept; test one blocked command | T-001 |
+| C-3 | Local Python is 3.14; the pinned stack (D-032) targets 3.12 | Build the venv with Python 3.12 | T-002 |
+
+## Measurements
+
+Fill in during M2, M5, M6, M7. Leave blank until measured.
+
+| When | What | Value | How measured | Task |
+|---|---|---|---|---|
+|  | Terraform plan resource count (expect 27; 24 with an existing profile) |  |  | T-024 |
+|  | Time from `apply` to second node Ready |  |  | T-024 |
+|  | Cost rate with 1 worker ($/h, expect about 0.14 to 0.15) |  |  | T-024 |
+|  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
+|  | Normal tap on an idle pod (ms, target 50 to 80) |  |  | T-051 |
+|  | End-to-end dot delay (s, target under 1.5) |  |  | T-051 |
+|  | Board CPU with 100 SSE clients (m, target under 300) |  |  | T-051 |
+|  | Time from start to first HPA scale-up (s) |  |  | T-051 |
+|  | Time from start to a new ready pod (s, target 25 to 60) |  |  | T-051 |
+|  | Peak pods in Run A |  |  | T-060 |
+|  | p95 at 60 s in Run A (ms) |  |  | T-060 |
+|  | Run B: players won of 4 runs |  |  | T-060 |
+|  | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS |  |  | T-060 |
+|  | Pending pods seen in the finale |  |  | T-061 |
+|  | Time until new worker Ready (s, expect 300 to 360) |  |  | T-061 |
+|  | Time until scale-in of the worker (min) |  |  | T-061 |
+|  | Bot-side errors in the 10 minute finale (target 0) |  |  | T-061 |
+|  | ALB marks a stopped worker unhealthy after (s, expect about 20) |  |  | T-062 |
+|  | Time for ASG to replace a terminated worker (s) |  |  | T-062 |
+|  | Pod replaced after deletion (s, target under 30) |  |  | T-063 |
+|  | Rehearsal: rounds won by players / cloud (of 10) |  |  | T-080 |
+|  | Rebuild from scratch (min, target under 25) |  |  | T-092 |
+|  | Total AWS cost for the project ($, target under 15 per day) |  |  | T-092 |
+
+## Rehearsal log (TC-L-04, evidence E-18)
+
+| # | Date | Humans | Bots | Winner | Peak p95 (ms) | Notes |
+|---|---|---|---|---|---|---|
+| 1 |  |  |  |  |  |  |
+| 2 |  |  |  |  |  |  |
+| 3 |  |  |  |  |  |  |
+| 4 |  |  |  |  |  |  |
+| 5 |  |  |  |  |  |  |
+| 6 |  |  |  |  |  |  |
+| 7 |  |  |  |  |  |  |
+| 8 |  |  |  |  |  |  |
+| 9 |  |  |  |  |  |  |
+| 10 |  |  |  |  |  |  |
+
+## Evidence tracker (PRD Appendix H.4)
+
+Name each file with its id. Status: have, missing, or n/a with a reason.
+
+| ID | Evidence | Produced in | Status |
+|---|---|---|---|
+| E-01 | Terraform plan summary (27 to add) | T-024 |  |
+| E-02 | Terraform outputs | T-023 |  |
+| E-03 | Nodes ready (`kubectl get nodes -o wide`) | T-041 |  |
+| E-04 | Pods spread over nodes | T-041 |  |
+| E-05 | Budget alarm | T-002 |  |
+| E-06 | ALB target health | T-041 |  |
+| E-07 | Board screenshots: lobby, battle, Pending pods, over | T-050, T-060 |  |
+| E-08 | HPA decisions (`describe hpa`) | T-060 |  |
+| E-09 | ASG activity: new machine | T-061 |  |
+| E-10 | CloudWatch alarm for the target-tracking policy | T-061 |  |
+| E-11 | Saved round JSON and graph | T-060, T-090 |  |
+| E-12 | Security proof 1: S3 least privilege | T-070 |  |
+| E-13 | Security proof 2: NetworkPolicy | T-070 |  |
+| E-14 | Security proof 3: host key 403 | T-070 |  |
+| E-15 | Security group rules | T-071 |  |
+| E-16 | IAM policy as code | T-071 |  |
+| E-17 | Test run (`pytest -q`, `verify.sh`) | T-051, T-090 |  |
+| E-18 | Rehearsal table | T-080 |  |
+| E-19 | Destroy output and empty lists | T-092 |  |
+| E-20 | Demo video file | T-082 |  |
+| E-21 | Cost evidence (Billing page after a day) | T-092 |  |
+
+## Handover notes
+
+Write here when stopping mid-task: what was tried, the exact error, the best hypothesis, files touched, what to do next.
+
+```
+Infra review notes for the human (2026-12-15), not yet acted on:
+- Windows key file: file_permission 0400 does nothing on NTFS; run icacls on the .pem before ssh (put in T-042 runbook). A locked file can make a re-apply or destroy fail; delete it by hand then.
+- EC2 vCPU quota: the finale needs 1 server + 3 workers = 8 vCPU; new accounts often allow 5. Check Service Quotas (L-1216C47A) in T-002/T-024.
+- The k3s join token is in user-data and pods can read it (hop limit 2). Known risk T12 / S-07; say so in docs/viva.md (T-083).
+- Run `terraform providers lock -platform=windows_amd64 -platform=linux_amd64` so both operators can init.
+- t3 default unlimited CPU credits may add small charges and hide throttling during tuning; decide before T-060.
+- Use `terraform output -raw kubeconfig_windows` (plain output escapes quotes).
+
+Dependency audit (2026-12-15, T-043, needs a human decision):
+- A full-resolve `pip-audit` found 6 advisories in the transitive `starlette 0.41.3` (via `fastapi==0.115.6`). The human chose to bump; D-047 pins `fastapi==0.168.1` and `starlette==1.10.0`; the audit is now clean and all tests pass. Images not rebuilt yet (T-013, T-038).
+```
+
+## Changes to this plan
+
+Add or reorder tasks only with a line here and, if the scope changes, a decision record. Do not delete tasks; mark them `[~] skipped: reason`.
+
+- 2026-12-15: expanded from the kit's 36 tasks and 44 task-hours to 43 tasks. Added T-039 (UI and accessibility pass), T-043 (pre-deploy gate), T-063 (resilience runs), T-071 (supporting security checks, split from T-070), T-083 (viva crib), T-084 (demo-day readiness), T-093 (hand-in package). Reason: the kit's plan left 4 FR, 35 NFR, 8 TC, 5 goals, 18 risks and 21 evidence items uncited. Existing task ids, owners and order are unchanged. Hours: T-070 cut from 2.5 to 1.5 because T-071 takes the rest.

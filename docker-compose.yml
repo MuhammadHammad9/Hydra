@@ -1,0 +1,109 @@
+# docker-compose.yml: local Tap Storm for testing (T-037, PRD 10.8). Not used on AWS.
+#
+# Run (needs Docker Desktop running; NOT yet run on this laptop, see plan.md T-037):
+#
+#   PowerShell, from the project folder (the path has a space, so quote it):
+#     Set-Location "E:\Cloud Project"
+#     docker compose up --build
+#     # other round length for one run:
+#     $env:ROUND_SECONDS = "90"; docker compose up --build
+#     # bots (5 bots at 8 requests per second; expected local result: PLAYERS WIN,
+#     # because there is no autoscaler: 5 bots x 8/s x 50 ms is about 2 CPU-seconds per second,
+#     # which overloads the 2 single-worker replicas, so p95 stays at or above 500 ms):
+#     python tools/bots.py --url http://localhost:8080 --bots 5 --rate 8 --duration 60
+#     docker compose down
+#
+#   Git Bash:
+#     cd "/e/Cloud Project"
+#     docker compose up --build
+#     ROUND_SECONDS=90 docker compose up --build
+#     python tools/bots.py --url http://localhost:8080 --bots 5 --rate 8 --duration 60
+#     docker compose down
+#
+#   Open http://localhost:8080/board (projector) and http://localhost:8080/play (phone).
+#   Host key for the host bar: devkey (a local test value only, never used on AWS).
+#   A phone on the same Wi-Fi: set PUBLIC_URL=http://<laptop-ip>:8080/play before "up".
+#   Short rounds by default (60 s round, 10 s warm-up, 10 s breach); override with the
+#   environment variables ROUND_SECONDS, GRACE_SECONDS, BREACH_SECONDS, THRESHOLD_MS.
+
+services:
+  redis:
+    image: redis:7
+    # No volume and no persistence (D-006).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: services/api
+    # Two replicas stand in for the HPA minimum. No container_name and no host port, so
+    # compose can run both; nginx reaches them through the service name "api".
+    entrypoint:
+      - sh
+      - -c
+      - POD_NAME=$$HOSTNAME exec uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
+    deploy:
+      replicas: 2
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      # POD_NAME is set from the container hostname by the entrypoint below, so each replica
+      # shows as its own pod box on the board (K8S_MODE=off builds the boxes from events).
+      NODE_NAME: local
+      WORK_MS: ${WORK_MS:-50}
+      HEAVY_MULT: ${HEAVY_MULT:-5}
+      RATE_LIMIT: ${RATE_LIMIT:-12}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  board:
+    build: services/board
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      K8S_MODE: "off"
+      HOST_KEY: devkey
+      ROUND_SECONDS: ${ROUND_SECONDS:-60}
+      GRACE_SECONDS: ${GRACE_SECONDS:-10}
+      BREACH_SECONDS: ${BREACH_SECONDS:-10}
+      THRESHOLD_MS: ${THRESHOLD_MS:-500}
+      WORK_MS: ${WORK_MS:-50}
+      HEAVY_MULT: ${HEAVY_MULT:-5}
+      GAME_TITLE: ${GAME_TITLE:-Tap Storm}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  # Plays the Ingress: /api/ to the API replicas, everything else (and /events) to the board.
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./dev/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      board:
+        condition: service_healthy

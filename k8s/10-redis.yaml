@@ -1,0 +1,46 @@
+# Redis: the shared scoreboard and the event bus (pub/sub) between API pods and the board.
+# No persistence: a round lasts 150 seconds, nothing needs to survive a restart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: storm
+  labels: { app: redis }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--save", "", "--appendonly", "no"]
+          ports:
+            - containerPort: 6379
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 5
+          securityContext:        # redis:7-alpine user "redis" is uid 999; nothing is written (no persistence)
+            runAsNonRoot: true
+            runAsUser: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: storm
+spec:
+  selector: { app: redis }
+  ports:
+    - port: 6379
+      targetPort: 6379
