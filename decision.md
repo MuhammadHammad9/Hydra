@@ -1,0 +1,160 @@
+# decision.md: Tap Storm decisions
+
+Decisions marked **Decided** are binding. Do not change behaviour that a Decided record covers without writing a new record that supersedes it. Rationale, alternatives and consequences for D-001 to D-041 are in `docs/prd/21-decision-log.md`; this file keeps the rule itself so it is always in context.
+
+## Index of decisions from the PRD
+
+| ID | Title | Status |
+|---|---|---|
+| D-001 | Product name is configurable | Decided (default `Tap Storm`, confirmed D-044) |
+| D-002 | AWS region | Decided (default `ap-south-1`, confirmed D-044) |
+| D-003 | k3s on EC2 instead of EKS | Decided |
+| D-004 | Terraform in one folder with local state | Decided |
+| D-005 | Python 3.12 with FastAPI for both services | Decided |
+| D-006 | One Redis pod without persistence | Decided |
+| D-007 | Server-sent events for the board, polling for phones | Decided (phone poll period superseded by D-042) |
+| D-008 | No front-end framework and no build step | Decided |
+| D-009 | Latency is measured at ASGI entry | Decided |
+| D-010 | A board restart resets the round | Decided |
+| D-011 | CPU burn uses thread CPU time | Decided |
+| D-012 | HPA targets 50 percent CPU | Decided |
+| D-013 | Worker nodes scale on CPU with an Auto Scaling Group | Decided |
+| D-014 | ASG health check type is EC2 | Decided |
+| D-015 | Public subnets and no NAT gateway | Decided |
+| D-016 | Traffic path: ALB to node port 80 to Traefik | Decided |
+| D-017 | HTTP only | Decided |
+| D-018 | No accounts; the host key travels in the query string | Decided |
+| D-019 | Fixed-window rate limit per player | Decided |
+| D-020 | The API does not gate taps by game phase; the leaderboard freezes at OVER | Decided |
+| D-021 | Scoring | Decided |
+| D-022 | Power-up rules | Decided |
+| D-023 | Bots are always labeled | Decided |
+| D-024 | Container image hardening | Decided |
+| D-025 | Node instance role with IMDSv2 and hop limit 2 | Decided |
+| D-026 | Kubernetes RBAC | Decided |
+| D-027 | NetworkPolicy isolates Redis | Decided |
+| D-028 | Secrets | Decided |
+| D-029 | Round results go to S3 | Decided |
+| D-030 | Observability through the board and kubectl | Decided |
+| D-031 | Testing stack | Decided |
+| D-032 | Pinned dependencies | Decided (fastapi pin superseded by D-047) |
+| D-033 | One repository with fixed folders | Decided |
+| D-034 | Claude Code kit layout | Decided |
+| D-035 | HPA scaling behaviour | Decided |
+| D-036 | Probes are tolerant under load | Decided |
+| D-037 | Accept the boundary burst of a fixed window | Decided |
+| D-038 | Initial round constants | Decided (to be tuned) |
+| D-039 | p95 rule | Decided |
+| D-040 | Leaderboard shows the top 5 | Decided |
+| D-041 | Board may list nodes (read-only) | Decided |
+| D-042 | Phones poll `/lite` every 2 seconds | Decided (confirmed D-044) |
+| D-043 | Plan coverage is checked by a script, and the kit gains a feature register | Decided |
+| D-044 | Open questions Q-01 to Q-06 settled by the plan defaults | Decided |
+| D-045 | The API shortens the GIL switch interval and turns off the access log | Decided (confirm in T-051) |
+| D-046 | Phone score and rank come from the phone and one stream frame, not from `/lite` | Decided |
+| D-047 | fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6 | Decided |
+
+## The rules
+
+- **D-001 Product name is configurable.** The display name is the setting `GAME_TITLE` (default `Tap Storm`). Repository and AWS resources use the `project_name` variable (default `tapstorm`).
+- **D-002 AWS region.** The preferred region is `ap-south-1` (Mumbai), set in `terraform.tfvars`. The default in `variables.tf` stays `us-east-1` because every account type, including Learner Lab, has it.
+- **D-003 k3s on EC2 instead of EKS.** Kubernetes is k3s: one server node and workers from an Auto Scaling Group, all EC2.
+- **D-004 Terraform in one folder with local state.** All AWS resources are in `infra/`, one root module, state stored in the local file `terraform.tfstate`.
+- **D-005 Python 3.12 with FastAPI for both services.** Both services use Python 3.12, FastAPI and Uvicorn.
+- **D-006 One Redis pod without persistence.** Redis 7 runs as one Deployment replica with no volume and no append-only file.
+- **D-007 Server-sent events for the board, polling for phones.** The projector page opens one `EventSource` on `/events`. Phones poll `/lite` (period set by D-042: 2 seconds; the original text said 1 second).
+- **D-008 No front-end framework and no build step.** Each page is one HTML file with inline CSS and plain JavaScript, served by the board.
+- **D-009 Latency is measured at ASGI entry.** A pure ASGI middleware records the time when the request arrives and subtracts it when the response is ready. That value is `ms` in the event.
+- **D-010 A board restart resets the round.** Phase, clock and breach counter live in board memory only. After a restart the phase is LOBBY; players and scores stay in Redis.
+- **D-011 CPU burn uses thread CPU time.** `burn_cpu(ms)` loops until `time.thread_time()` has advanced by `ms` milliseconds.
+- **D-012 HPA targets 50 percent CPU.** `storm-api` scales between 2 and 10 pods at 50 percent average CPU of the request (250 m).
+- **D-013 Worker nodes scale on CPU with an Auto Scaling Group.** A target-tracking policy keeps average group CPU at 60 percent. No Cluster Autoscaler.
+- **D-014 ASG health check type is EC2.** `health_check_type = "EC2"`, grace period 300 s, instance warm-up 180 s.
+- **D-015 Public subnets and no NAT gateway.** Two public subnets; all nodes have public IPs; no NAT gateway or private subnets.
+- **D-016 Traffic path: ALB to node port 80 to Traefik.** The ALB forwards HTTP port 80 to every node. The k3s service load balancer on each node forwards to Traefik, which routes by path.
+- **D-017 HTTP only.** The ALB listens on port 80 only. No certificate and no domain.
+- **D-018 No accounts; the host key travels in the query string.** Players are anonymous names. Host actions require `?key=` matching a Secret.
+- **D-019 Fixed-window rate limit per player.** Each player may send 12 taps per second: `INCR` a per-second key, set it to expire after 2 seconds, reject above 12 with 429.
+- **D-020 The API does not gate taps by game phase; the leaderboard freezes at OVER.** `/api/fire` works in every phase. The board stops reading scores for the leaderboard when the phase becomes OVER.
+- **D-021 Scoring.** A tap scores +1. A tap made while the power-up is active scores +`HEAVY_MULT` (5).
+- **D-022 Power-up rules.** One per player per round, lasting `POWER_SECONDS` (10). Heavy taps cost `WORK_MS x HEAVY_MULT` of CPU. The one-use key includes the round id.
+- **D-023 Bots are always labeled.** Every bot joins as `BOT-<tag>-NN`. The board shows the label. The video says when bots run.
+- **D-024 Container image hardening.** Base `python:3.12-slim`; run as uid 10001; read-only root file system with an in-memory `/tmp`; all capabilities dropped; no privilege escalation; no service-account token for the API.
+- **D-025 Node instance role with IMDSv2 and hop limit 2.** The workers and server use an instance profile that allows `s3:PutObject` on `results/*`. IMDSv2 is required; the hop limit is 2 so pod containers can reach it.
+- **D-026 Kubernetes RBAC.** Only `storm-board` has a ServiceAccount with rights: `get`, `list`, `watch` on pods and `get`, `list` on HPAs, both in `storm`. The API pods do not mount a token.
+- **D-027 NetworkPolicy isolates Redis.** Redis accepts ingress only from pods labeled `app=storm-api` or `app=storm-board`.
+- **D-028 Secrets.** The host key is a Kubernetes Secret `storm-secrets` (key `host-key`) created by a command, never stored in files.
+- **D-029 Round results go to S3.** Saving a finished round writes `results/round-<id>-<epoch>.json` using the instance role.
+- **D-030 Observability through the board and kubectl.** The board is the dashboard. Evidence comes from `kubectl describe hpa`, ASG activity history and CloudWatch alarms.
+- **D-031 Testing stack.** `pytest`, `httpx`, `fakeredis`, `moto`, `ruff`, `terraform validate`, `kubernetes-validate`, `pip-audit`; Playwright is optional for UI checks.
+- **D-032 Pinned dependencies.** `fastapi==0.115.6`, `uvicorn==0.32.1`, `redis==5.2.1`, `kubernetes==31.0.0`, `boto3==1.35.81`, `qrcode==8.0`.
+- **D-033 One repository with fixed folders.** `services/api`, `services/board`, `tools`, `infra`, `k8s`, `docs/prd`, `.claude`, plus root files.
+- **D-034 Claude Code kit layout.** `AGENTS.md` is the neutral instruction file; `CLAUDE.md` imports it with `@AGENTS.md`; `plan.md`, `decision.md` and `skills.md` are root files; skills are in `.claude/skills/<name>/SKILL.md`; subagents in `.claude/agents/`; permissions in `.claude/settings.json`.
+- **D-035 HPA scaling behaviour.** Scale up: no stabilization, up to the larger of 100 percent or 4 pods per 15 s. Scale down: stabilization 60 s, up to 2 pods per 15 s.
+- **D-036 Probes are tolerant under load.** Readiness every 5 s, timeout 3 s, 3 failures; liveness after 10 s, every 10 s, timeout 5 s, 6 failures.
+- **D-037 Accept the boundary burst of a fixed window.** A client can send up to 24 taps within a few milliseconds across a second boundary.
+- **D-038 Initial round constants.** `ROUND_SECONDS` 150, `GRACE_SECONDS` 45, `THRESHOLD_MS` 500, `BREACH_SECONDS` 20, `WORK_MS` 50, `HEAVY_MULT` 5, `POWER_SECONDS` 10, `RATE_LIMIT` 12 per second, `MAX_PLAYERS` 300 are environment variables. The p95 window (10 s), minimum samples (5) and banner time (8 s) are code constants.
+- **D-039 p95 rule.** p95 uses the nearest-rank index `round(0.95 x (n - 1))` over a 10-second window; fewer than 5 samples means undefined and resets the breach counter.
+- **D-040 Leaderboard shows the top 5.** The board shows five rows; bots are included and labeled.
+- **D-041 Board may list nodes (read-only).** A ClusterRole `storm-board-nodes` allows `get` and `list` on `nodes`, bound to the board's ServiceAccount.
+
+## Rules for new decisions
+
+1. Use the next free id (`D-042` onward). Never reuse an id.
+2. Write: Decision, Alternatives considered, Why, Consequence and trade-off, Status, Date and task.
+3. A change to an existing decision is a new record that says `Supersedes D-0xx`; mark the old one `Superseded by D-0yy`.
+4. If a decision changes a contract (field, endpoint, key, constant), update the code, tests and the PRD chapter or Appendix C in the same commit.
+5. A decision that spends money, opens a port or weakens a control needs a human yes first.
+6. Use the `record-decision` skill.
+
+## Decisions made during the build
+
+(append new records here, newest last)
+
+### D-042 Phones poll `/lite` every 2 seconds
+- **Decision.** The phone page polls `GET /lite` every 2 seconds. Fire taps are not affected: they run on their own 100 ms loop.
+- **Alternatives considered.** Poll every 1 second, as in D-007, Appendix C.3 and the kit's first AGENTS.md. Poll every 5 seconds to cut load further.
+- **Why.** The PRD disagrees with itself. FR-P-05 (a MUST requirement), journey J1, section 8.5 and section 9.5 say 2 seconds; D-007, Appendix C.3 and the old agent notes say 1 second. 2 seconds halves the read load at 300 players (150 requests per second instead of 300) and the phone only needs phase, clock and winner, which change slowly. The requirement is a MUST and has a test; the 1 second text is in a decision record and an appendix, so the requirement wins by default and the human can still overrule it in T-003.
+- **Consequence and trade-off.** A phone may show a phase change up to 2 seconds late (the projector is the main display and streams every 250 ms). The text of D-007, Appendix C.3 and the PRD PDF still say 1 second; `docs/prd/` is not edited without human approval, so this record is the override until T-003.
+- **Status.** Decided (default). Partly supersedes D-007 (poll period only). Confirm or change in T-003.
+- **Date and task.** 2026-12-15, plan preparation; confirm in T-003.
+
+### D-043 Plan coverage is checked by a script, and the kit gains a feature register
+- **Decision.** `scripts/check_plan_coverage.py` reads the requirement, test, goal, risk and evidence ids from the PRD and fails if any is not cited by a task in `plan.md`. `docs/features.md` is the feature register and must cite every FR and NFR. `docs/plan-traceability.md` is generated from the same data. `verify.sh` runs the check. Two skills are added to the kit (`plan-status`, `demo-day`), the plan grows from 36 to 43 tasks (T-039, T-043, T-063, T-071, T-083, T-084, T-093), and `.gitattributes` and `.editorconfig` are added.
+- **Alternatives considered.** Keep the kit's 36-task plan and rely on the code-reviewer subagent to notice gaps. Write the traceability table by hand.
+- **Why.** The first run of the checker against the kit's plan found 4 FR, 35 NFR, 8 TC, 5 goals, 18 risks and 21 evidence items uncited, including viva preparation, demo readiness and the pre-deploy dependency audit (FR-S-10) that the PRD wants before the first AWS deploy. A script cannot forget an id; a reviewer can. `.gitattributes` is needed because Git for Windows converts `.sh` and `.tpl` files to CRLF, which breaks bash and cloud-init.
+- **Consequence and trade-off.** Total estimate rises from 44.0 to about 49 task-hours (A 38, B 34 with shared tasks counted for both), so the 5 day schedule has less slack; the contingency list (PRD 19.9) still applies. The checker is the only new code and has no dependencies beyond the Python standard library.
+- **Status.** Decided.
+- **Date and task.** 2026-12-15, plan preparation.
+
+### D-044 Open questions Q-01 to Q-06 settled by the plan defaults
+- **Decision.** The human kept every default in `plan.md` (Open questions): Q-01 personal AWS account, region `ap-south-1`; Q-02 Docker Hub, public images; Q-03 3-day plan and a 7 minute video; Q-04 no course container tool required (k3s justified in D-003); Q-05 `GAME_TITLE=Tap Storm` (the GitHub repository stays named Hydra); Q-06 the repository stays private until grading is over. D-042 (phone poll every 2 s) is confirmed.
+- **Alternatives considered.** Change any default (another region, GHCR, another display name). Not chosen.
+- **Why.** The human accepted the defaults when asked in T-003. `ap-south-1` is a preference (D-002); `variables.tf` keeps `us-east-1` as its default so Learner Lab accounts still work.
+- **Consequence and trade-off.** If the account turns out to be Learner Lab (R-01), the region and the IAM role (`existing_instance_profile`) must change; that needs a new record. The visibility of the GitHub repository Hydra was not checked by Claude and is still the human's to confirm before the first push.
+- **Status.** Decided. Settles D-001 and D-002 by default.
+- **Date and task.** 2026-12-15, T-003.
+
+### D-045 The API shortens the GIL switch interval to 0.5 ms and turns off the access log
+- **Decision.** `storm-api` calls `sys.setswitchinterval(0.0005)` at start-up (`tune_gil()` in the lifespan handler) and runs uvicorn with `--no-access-log`.
+- **Alternatives considered.** Leave Python's default 5 ms switch interval, as the PRD design implies (10.1). Run the health check in a separate process or port.
+- **Why.** FR-A-01 needs `/api/health` under 50 ms while 40 worker threads spin. In a local test (Windows, 40 concurrent 200 ms taps) the default interval gave first health calls of 100 to 440 ms, which would fail a readiness probe; 0.5 ms gave 3 to 114 ms in the first samples and about 2 ms afterwards [P: local, not yet measured on the pod]. The access log is one line per request, which FR-A-13 and D-030 forbid.
+- **Consequence and trade-off.** More thread switches per second, slightly more overhead per tap; it must be re-measured on the pod (T-051, NFR-PF-01) and the value is a tuning knob if it hurts throughput. The 5 ms default is not tested against the 500m limit yet.
+- **Status.** Decided (to be confirmed by T-051 measurements).
+- **Date and task.** 2026-12-15, T-010.
+
+### D-046 Phone score and rank come from the phone and one stream frame, not from `/lite`
+- **Decision.** The phone counts its own score from fire responses (`heavy` true gives +5, D-021), resets it when `/lite` shows a new round id, and learns the leaderboard and its own rank only when the round is over, by reading the first frame of `/events` once and closing the stream. During play it shows score and cloud p95, not rank. It also treats two empty `/lite` polls (`players` 0, more than 5 s after joining) as a player reset and shows P5, besides the 403 rule.
+- **Alternatives considered.** Add `score` and `rank` to `/lite` (a contract change for 300 phones polling every 2 s, needs a Redis read per request). Keep an `EventSource` open on every phone (300 streams on the single board pod, against 9.5).
+- **Why.** FR-P-09 is a Should; the PRD's `/lite` has no per-player data and 9.5 says phones poll only. The board sends the latest snapshot as the first frame, so one short read at OVER costs one request per phone per round. The empty-poll rule covers FR-P-11 "after a reset" for phones that are idle in the lobby.
+- **Consequence and trade-off.** The local score can drift from the server score after dropped requests (429 or errors); the result screen shows the server's numbers. Rank during play is missing; add `score`/`rank` to `/lite` later if the human wants it (new record).
+- **Status.** Decided.
+- **Date and task.** 2026-12-15, T-034.
+
+### D-047 fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6
+- **Decision.** `services/api/requirements.txt` and `services/board/requirements.txt` pin `fastapi==0.168.1` and `starlette==1.10.0` (starlette is now pinned on its own line). Supersedes the fastapi pin in D-032; every other D-032 pin stands.
+- **Alternatives considered.** Keep `fastapi==0.115.6` and accept the advisories; write the exception in the report.
+- **Why.** `pip-audit` with a full dependency resolve reported 6 advisories (PYSEC-2026-161, 248, 249, 1941, 1942, 2280, 2281) in `starlette 0.41.3`, which `fastapi 0.115.6` requires below 0.42. With the new pins the same audit reports none for both services. The human chose to bump and retest (asked in chat on 2026-12-15).
+- **Consequence and trade-off.** All 140 tests pass on the new versions (35 API, 100 board, tools and manifests), run locally on Python 3.12. The images are not rebuilt yet, so the Docker build with the new pins is untested (T-013, T-038). PRD chapter 10, Appendix C and the PDF still say 0.115.6; `docs/prd/` is not edited without approval, so this record is the override. The pins are not tested on the pod (T-051 re-measures health latency, D-045).
+- **Status.** Decided.
+- **Date and task.** 2026-12-15, T-043.

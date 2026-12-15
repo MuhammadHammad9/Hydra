@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Fails if secrets or state files are tracked or staged. Safe to run any time; it only reads Git metadata and staged text.
+set -u
+fail=0
+
+bad_names='(\.pem$|\.key$|terraform\.tfstate|\.tfvars$|(^|/)kubeconfig[^/]*\.yaml$|(^|/)\.env($|\.))'
+tracked=$( { git ls-files; git diff --cached --name-only; } 2>/dev/null | sort -u | grep -E "$bad_names" | grep -v -E '\.example$|terraform\.tfvars\.example' || true)
+if [ -n "$tracked" ]; then
+  echo "BLOCKED: these files must never be committed:"
+  echo "$tracked" | sed 's/^/  /'
+  fail=1
+fi
+
+patterns='AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|aws_secret_access_key[[:space:]]*[=:][[:space:]]*[A-Za-z0-9/+]{30,}|aws_session_token[[:space:]]*[=:][[:space:]]*[A-Za-z0-9/+=]{40,}'
+hits=$(git diff --cached -U0 2>/dev/null | grep -E '^\+' | grep -E "$patterns" || true)
+if [ -n "$hits" ]; then
+  echo "BLOCKED: staged changes contain what looks like a key (lines not shown to avoid copying it)."
+  fail=1
+fi
+
+if [ "$fail" -eq 0 ]; then
+  echo "check_secrets: OK"
+fi
+exit "$fail"

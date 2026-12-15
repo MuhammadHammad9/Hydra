@@ -1,0 +1,82 @@
+# storm-api: the pods the players attack. Each /api/fire burns CPU on purpose.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storm-api
+  namespace: storm
+  labels: { app: storm-api }
+spec:
+  # No "replicas:" here on purpose. The HPA owns the replica count;
+  # re-applying this file must not reset it.
+  selector:
+    matchLabels: { app: storm-api }
+  template:
+    metadata:
+      labels: { app: storm-api }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10
+      # Spread pods over both nodes, so the board shows two busy columns.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: storm-api }
+      containers:
+        - name: api
+          image: YOUR_DOCKERHUB_USER/storm-api:1.0   # <-- change to your image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: WORK_MS          # CPU milliseconds burned per tap
+              value: "50"
+            - name: HEAVY_MULT       # power-up makes each tap this many times heavier
+              value: "5"
+            - name: RATE_LIMIT       # max taps per second per player
+              value: "12"
+            - name: POWER_SECONDS
+              value: "10"
+            - name: POD_NAME         # downward API: the pod tells the board who served the tap
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          resources:
+            requests: { cpu: 250m, memory: 96Mi }   # the HPA computes % against this request
+            limits: { cpu: 500m, memory: 192Mi }
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:            # generous, so a busy pod is not killed mid-battle
+            httpGet: { path: /api/health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # writable scratch space; the rest of the disk is read-only
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storm-api
+  namespace: storm
+spec:
+  selector: { app: storm-api }
+  ports:
+    - port: 80
+      targetPort: 8000

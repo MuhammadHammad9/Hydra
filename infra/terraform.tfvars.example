@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars and edit.
+project_name = "tapstorm-ali"          # unique, lowercase
+my_ip_cidr   = "121.52.10.20/32"       # YOUR IPv4 from: curl -4 ifconfig.me   (keep /32)
+region       = "us-east-1"             # or ap-south-1 (Mumbai) for lower latency from Pakistan
+# instance_type = "t3.medium"
+# existing_instance_profile = "LabInstanceProfile"   # only in AWS Academy Learner Lab

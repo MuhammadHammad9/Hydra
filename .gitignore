@@ -1,0 +1,38 @@
+# secrets and state: never commit
+*.pem
+*.key
+terraform.tfstate
+terraform.tfstate.*
+*.tfstate
+*.tfstate.backup
+terraform.tfvars
+*.auto.tfvars
+.terraform/
+.terraform.lock.hcl.bak
+tfplan
+kubeconfig*.yaml
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+CLAUDE.local.md
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# os and editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# results downloaded from S3 and recordings
+results/
+*.mp4
+*.mov

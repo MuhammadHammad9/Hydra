@@ -1,0 +1,290 @@
+# Operator runbook: Tap Storm (T-042)
+
+Status: every command here is **[D] designed from documentation**. Nothing has been run against the live stack yet (T-024 and later tick that). Fix this file the first time reality disagrees, and note it in `plan.md` Handover.
+
+Sources: PRD 17.3, 13.5, 13.7, 13.9, 13.10, 14.9, 14.10, 15.3, 16.4, Appendix H.3 and H.7.
+
+## 0. Rules for this runbook
+
+| Rule | Detail |
+|---|---|
+| Who runs what | Commands marked **HUMAN** change AWS or the cluster. The human types them. Claude Code explains, checks and records, and never runs them (AGENTS.md "Ask the human first"). |
+| Read-only commands | Marked **read**. Safe to run any time. |
+| Placeholders | `<ASG>`, `<BUCKET>`, `<ALB>`, `<USER>`, `<KEY>`, `<SERVER_IP>` come from `terraform output` or your own account. Never invent them and never paste a real key into a note, chat or commit. |
+| Secrets | Never print or commit `*.pem`, `terraform.tfstate*`, `terraform.tfvars`, `kubeconfig.yaml`, AWS keys, or the host key. |
+| Shells | Examples are bash (Git Bash) unless marked PowerShell. Folder names contain a space on the Windows laptop: quote paths. |
+| One session | The stack exists only while you work. Every session ends with section 9 (destroy and empty lists). |
+
+## 1. Prerequisites (once)
+
+| Need | Check (read) | Source |
+|---|---|---|
+| Git, Python 3.12 venv, Docker with buildx, Terraform, AWS CLI v2, kubectl, OBS | `terraform version`, `aws --version`, `kubectl version --client`, `docker buildx version` | T-002, PRD H.2 |
+| AWS identity is the right account | `aws sts get-caller-identity` | T-002 |
+| Budget alarm at $5 with email exists | AWS Console, Billing, Budgets (evidence E-05) | NFR-CO-02 |
+| EC2 vCPU quota is enough for the finale (1 server + 3 workers = 8 vCPU; new accounts sometimes allow 5) | `aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --region <REGION>` | plan.md Handover |
+| `infra/terraform.tfvars` exists (copy of `infra/terraform.tfvars.example`) with `project_name`, `my_ip_cidr` (your IPv4 with `/32`), `region` | `curl -4 ifconfig.me` (PowerShell: `curl.exe -4 ifconfig.me`) | PRD 13.2 |
+| Provider lock file covers both operating systems | `terraform -chdir=infra providers lock -platform=windows_amd64 -platform=linux_amd64` | plan.md Handover |
+| Images built for `linux/amd64` and pushed to Docker Hub as public | see section 3, step 1 | R-07 |
+
+Learner Lab accounts: set `existing_instance_profile = "LabInstanceProfile"` in `terraform.tfvars` (plan then shows 24 resources, no IAM). Security proof 1 will not deny there; say so (section 8).
+
+## 2. Start of session: apply gate and apply
+
+Do these in order. Stop at the first failure.
+
+| # | Step | Who | Command |
+|---|---|---|---|
+| 1 | Right account | read | `aws sts get-caller-identity` |
+| 2 | Budget alarm exists | read | Console, Billing, Budgets |
+| 3 | Your IP is current (it changes between networks) | read | `curl -4 ifconfig.me`, compare with `my_ip_cidr` |
+| 4 | Format and validate | read | `terraform -chdir=infra init` then `terraform -chdir=infra fmt -check` then `terraform -chdir=infra validate` |
+| 5 | Plan, saved | read (no change) | `terraform -chdir=infra plan -out tfplan` |
+| 6 | **A human reads the plan.** Expect 27 resources to add (24 with an existing profile); no wildcards in IAM; ports 22 and 6443 only from your `/32`; no NAT gateway | HUMAN | read the output |
+| 7 | Apply the saved plan | **HUMAN** | `terraform -chdir=infra apply tfplan` |
+| 8 | Wait 2 to 3 minutes for k3s to start on server and first worker | | |
+| 9 | Fix key file permissions (Windows; `file_permission = 0400` does nothing on NTFS) | **HUMAN** (local file change) | PowerShell, in `infra`: `icacls .\<KEY>.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"`. Linux or macOS: `chmod 600 <KEY>.pem` |
+| 10 | Write down outputs | read | `terraform -chdir=infra output` (outputs: `play_url`, `board_url`, `alb_url`, `server_public_ip`, `ssh_server`, `results_bucket`, `kubeconfig_linux_mac`, `kubeconfig_windows`, `asg_name`) |
+
+Notes:
+- On Windows a locked `.pem` can make a re-apply or destroy fail; delete the file by hand then.
+- The ALB returns 503 right after apply until pods are ready. That is expected (R-18).
+- Credentials exported for Terraform if you used `aws login`: bash `eval "$(aws configure export-credentials --format env)"`; PowerShell `aws configure export-credentials --format powershell | Invoke-Expression`.
+
+## 3. First deploy
+
+Run from the repository root. `<ALB>` below means `terraform -chdir=infra output -raw alb_url`.
+
+| # | Step | Who | Command |
+|---|---|---|---|
+| 1 | Build and push both images (amd64). Replace `<USER>` with your Docker Hub user; keep repos public | **HUMAN** (`docker push`) | `docker buildx build --platform linux/amd64 -t <USER>/storm-api:1.0 --push services/api` and the same for `storm-board` with `services/board` |
+| 2 | Kubeconfig (it embeds the server IP) | **HUMAN** (writes a secret-bearing file) | Linux or macOS: `terraform -chdir=infra output -raw kubeconfig_linux_mac`, then run that line inside `infra`. Windows: use `-raw kubeconfig_windows` (plain `output` escapes the quotes) and run the printed line in PowerShell inside `infra` |
+| 3 | Point kubectl at it | **HUMAN** (local env) | bash `export KUBECONFIG="$PWD/infra/kubeconfig.yaml"`; PowerShell `$env:KUBECONFIG = "$PWD\infra\kubeconfig.yaml"` |
+| 4 | Both nodes Ready: `storm-server` and one `agent-i-...` | read | `kubectl get nodes -o wide` (evidence E-03) |
+| 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml` and `k8s/40-board.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address |
+| 6 | Namespace | **HUMAN** | `kubectl apply -f k8s/00-namespace.yaml` |
+| 7 | Host key Secret (a command; never in a file). Use the commands in `k8s/secrets.md` (bash and PowerShell variants; they put the key in your clipboard or password manager) | **HUMAN** | `k8s/secrets.md`. Never print or decode the key from the cluster; to rotate it, recreate the Secret and run `kubectl -n storm rollout restart deployment/storm-board` |
+| 8 | Apply all manifests | **HUMAN** | `kubectl apply -f k8s/` |
+| 9 | Watch until every pod is `1/1 Running` (Ctrl+C to stop) | read | `kubectl -n storm get pods -o wide -w` |
+| 10 | HPA shows a percentage within 1 to 2 minutes (`<unknown>/50%` first is normal) | read | `kubectl -n storm get hpa` |
+| 11 | Ingress exists | read | `kubectl -n storm get ingress` |
+| 12 | Pods spread over both nodes (TC-K-03, evidence E-04) | read | `kubectl -n storm get pods -o wide` |
+
+### Curl sequence through every layer (read)
+
+bash shown; PowerShell users replace `curl` with `curl.exe` and `$ALB` with `$ALB` set by `$ALB = terraform -chdir=infra output -raw alb_url`.
+
+```
+ALB=$(terraform -chdir=infra output -raw alb_url)
+curl -i "$ALB/api/health"          # 200 JSON; run 5 times, pod name changes (TC-K-04)
+curl -i "$ALB/info"                # 200 JSON from the board
+curl -i "$ALB/"                    # board page routes correctly
+curl -N "$ALB/events"              # steady chunks, about 4 per second (TC-K-09); Ctrl+C
+curl -i -X POST "$ALB/host/start?key=wrong"   # 403 (TC-S-03)
+```
+
+ALB target health (read; evidence E-06):
+
+```
+aws elbv2 describe-target-groups --query "TargetGroups[].[TargetGroupName,TargetGroupArn]" --output text
+aws elbv2 describe-target-health --target-group-arn <TG_ARN>
+```
+
+Expect every target `healthy`. If the board is empty or the cluster layer fails, work outside in using section 10.
+
+### Smoke round
+
+1. Open `terraform -chdir=infra output -raw board_url` plus `?key=<HOST_KEY>` on the host laptop only.
+2. Scan the QR code with one phone and join.
+3. `python tools/bots.py --url <ALB> --bots 2 --rate 4 --duration 20 --tag smoke` should end with `err=0`. Bots show as `BOT-smoke-NN` (D-023).
+
+## 4. Pin the ASG before every tuning or demo round
+
+A scaled-out worker stays about 15 minutes and makes the next round easy for the cloud (PRD 13.5 rule 1).
+
+| Step | Who | bash | PowerShell |
+|---|---|---|---|
+| Read the group name | read | `ASG=$(terraform -chdir=infra output -raw asg_name)` | `$ASG = terraform -chdir=infra output -raw asg_name` |
+| Pin to 1 (before a round, when desired is already 1) | **HUMAN** | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --max-size 1` | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --max-size 1` |
+| Pin to 1 after the finale (desired is above 1: AWS rejects a max below desired; this terminates the extra workers) | **HUMAN** | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --min-size 1 --max-size 1 --desired-capacity 1` | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --min-size 1 --max-size 1 --desired-capacity 1` |
+| Check | read | `aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" --query "AutoScalingGroups[].[MinSize,DesiredCapacity,MaxSize]"` | same with `$ASG` |
+| Delete stale nodes after a scale-in (Kubernetes keeps `NotReady` entries) | **HUMAN** | `kubectl get nodes` then `kubectl delete node <NAME>` | same |
+
+Never terminate a worker by hand to save money: the group replaces it. `terraform destroy` removes group and workers. The next `terraform apply` restores max 3.
+
+## 5. Demo checklist (PRD 17.3 and H.7)
+
+Day before:
+- [ ] Stack applied; a full rehearsal done on the same network as the demo; `kubectl get nodes` shows server and one worker.
+- [ ] ASG pinned to 1 (section 4); finale commands (section 6) saved in a text file.
+- [ ] Host key typed on the host laptop only; hotspot ready; fallback video on the laptop; budget alarm checked.
+- [ ] Chargers, and a spare browser tab with `<ALB>/lite`.
+
+During the demo, keep three terminals open:
+
+| Terminal | Command |
+|---|---|
+| Pods | `kubectl -n storm get pods -o wide -w` |
+| HPA | `kubectl -n storm get hpa -w` |
+| Bots | `python tools/bots.py --url <ALB> ...` (section 7) |
+
+Bots must be on screen as labeled (`BOT-<tag>-NN`) and the video caption must say "BOT" while they run (NFR-AV-06).
+
+If the board shows nothing moving: `curl -N <ALB>/events`. Bursts instead of steady chunks mean the network buffers the stream: switch to the hotspot. If pods restart: `kubectl -n storm describe pod <NAME>` shows "Liveness probe failed"; lower `WORK_MS` or raise `timeoutSeconds`.
+
+## 6. Finale: two loops (T-061)
+
+The finale shows Pending pods (pod loop) and a new worker (machine loop).
+
+| Step | Who | bash | PowerShell |
+|---|---|---|---|
+| Raise ASG max to 3 | **HUMAN** | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --max-size 3` | `aws autoscaling update-auto-scaling-group --auto-scaling-group-name $ASG --max-size 3` |
+| Raise HPA max to 20 | **HUMAN** | `kubectl -n storm patch hpa storm-api --type merge -p '{"spec":{"maxReplicas":20}}'` | Edit `k8s/30-hpa.yaml`: change `maxReplicas: 10` to `maxReplicas: 20`, then `kubectl apply -f k8s/30-hpa.yaml`. JSON quoting differs in PowerShell, so use the file edit |
+| Start 100 bots for 10 minutes | read (load only; the human starts it) | `python tools/bots.py --url <ALB> --bots 100 --rate 2 --duration 600 --power --tag fin` | same |
+| Watch Pending pods and the new node | read | `kubectl -n storm get pods -o wide -w`, `kubectl get nodes -w` | same |
+| ASG evidence (E-09) | read | `aws autoscaling describe-scaling-activities --auto-scaling-group-name "$ASG" --max-items 3` | same with `$ASG` |
+| CloudWatch alarm (E-10) | read | Console, CloudWatch, alarms starting `TargetTracking` | same |
+| Revert HPA max to 10 | **HUMAN** | `kubectl -n storm patch hpa storm-api --type merge -p '{"spec":{"maxReplicas":10}}'` | Edit the file back to `maxReplicas: 10` and apply it |
+| Pin ASG to 1 again, delete stale nodes | **HUMAN** | section 4 | section 4 |
+
+Record in `plan.md` Measurements: Pending pods seen, time until the new worker is Ready (expect 300 to 360 s [M]), time until scale-in, bot errors. The scale-out can take 3 minutes plus boot; if no machine appears, see section 10 (Auto Scaling Group).
+
+## 7. Tuning (M6, PRD 15.3)
+
+Pin machines first (section 4). Open the three watch windows: `kubectl -n storm get hpa -w`, `kubectl -n storm get pods -o wide -w`, and `kubectl -n storm top pods` on demand.
+
+Bot runs (read; the human starts them):
+
+| Run | Command | Expected |
+|---|---|---|
+| Smoke | `python tools/bots.py --url <ALB> --bots 2 --rate 4 --duration 20` | `err=0` |
+| Run A | `--bots 5 --rate 10 --duration 150` | Cloud wins; p95 above 500 ms early |
+| Run B | `--bots 5 --rate 10 --duration 150 --power` | Close game |
+| Fill seats | `--bots 3 --rate 6 --duration 150 --tag fill` | Labeled on the board |
+
+For each run record: winner, peak pods, highest battle p95, seconds from Start to the first scale-up, p95 at t = 60 s. **Change one knob at a time**, then re-run:
+
+| Observation | One change | Command (**HUMAN**) |
+|---|---|---|
+| Players win Run A | `WORK_MS` to 35 (set on BOTH deployments: the board shows and saves it) | `kubectl -n storm set env deployment/storm-api deployment/storm-board WORK_MS=35` |
+| Players win Run A (alternative) | `THRESHOLD_MS` to 700 | `kubectl -n storm set env deployment/storm-board THRESHOLD_MS=700` (restarts the board: round resets, players stay) |
+| Cloud wins Run B easily | `WORK_MS` to 70 (both deployments) | `kubectl -n storm set env deployment/storm-api deployment/storm-board WORK_MS=70` |
+| Cloud wins Run B easily (alternative) | `BREACH_SECONDS` to 15 | `kubectl -n storm set env deployment/storm-board BREACH_SECONDS=15` |
+| Pods Pending in a normal round, or HPA hits 10 and nothing changes | `maxReplicas` to 8 | edit `k8s/30-hpa.yaml`, `kubectl apply -f k8s/30-hpa.yaml` |
+| API pods restart in battle | raise liveness `timeoutSeconds` to 10, or lower `WORK_MS` | edit `k8s/20-api.yaml`, apply |
+
+After every live `set env`, edit the matching YAML (`k8s/20-api.yaml` and, for `WORK_MS` and the board settings, `k8s/40-board.yaml`) so the next `kubectl apply` does not undo it. Stopping rule: Run A cloud win 3 of 3, Run B players win at least 2 of 4, two power-ups at once is a cloud win. Then write the final constants into `plan.md` Measurements and a decision record superseding D-038. Tuning a constant outside this protocol needs the human first (AGENTS.md).
+
+Note: `t3` instances run in unlimited CPU-credit mode by default, which can add a small charge and hide throttling during tuning; decide before T-060 whether to accept it.
+
+## 8. Resilience, self-healing and security proofs
+
+All **HUMAN** unless marked read.
+
+| Test | Command | Expect |
+|---|---|---|
+| Delete an API pod mid-round (TC-K-10) | `kubectl -n storm delete pod <API_POD>` | No visible outage; new pod Ready within 30 s |
+| Restart Redis (TC-B-12 platform run) | `kubectl -n storm rollout restart deployment/redis` | Board shows `redis_error` banner, resubscribes within 1 s of return; players and scores are lost (no persistence, D-006) |
+| Restart board (TC-U-16) | `kubectl -n storm rollout restart deployment/storm-board` | Round resets to LOBBY, players stay; pages reconnect within 4 s |
+| Machine self-healing (TC-L-09, TC-K-11) | find a worker: `aws ec2 describe-instances --filters "Name=tag:Role,Values=k3s-agent" "Name=instance-state-name,Values=running" --query "Reservations[].Instances[].InstanceId"`, then `aws ec2 terminate-instances --instance-ids <WORKER_ID>` | ALB target unhealthy in about 20 s; game continues; ASG launches a replacement. Only for this test (PRD 13.5 rule 4) |
+| RBAC proofs (TC-K-08) | the four `kubectl auth can-i` lines of PRD 14.5 (`list pods -n storm`: yes; `list nodes`: yes; `get secrets -n storm`: no; `delete pods -n storm`: no), each with `--as=system:serviceaccount:storm:storm-board` | yes, yes, no, no |
+
+Security proofs (PRD 16.4, T-070):
+
+| # | Command | Expected |
+|---|---|---|
+| 1 | `kubectl -n storm exec deploy/storm-board -- python -c "import boto3; boto3.client('s3').list_objects_v2(Bucket='<BUCKET>')"` | `AccessDenied`; saving through `/host/save` works. Learner Lab: the lab profile is broad, so say so and show the Terraform policy |
+| 2 | `kubectl run probe -n storm --rm -it --image=redis:7-alpine --restart=Never -- sh -c "timeout 5 redis-cli -h redis ping \|\| echo BLOCKED"`, then the same from an API pod | `BLOCKED`, then `True`. Deleting the policy and re-probing gives `PONG`; re-apply `k8s/60-networkpolicy.yaml` afterwards |
+| 3 | `curl -X POST "<ALB>/host/start?key=wrong"` | `403` |
+
+Known risk to say aloud: the k3s join token sits in user data and pods can read it through the instance metadata service (hop limit 2). Recorded as T12 and S-07; not fixed.
+
+## 9. End of session: destroy and empty lists
+
+| # | Step | Who | Command |
+|---|---|---|---|
+| 1 | Download results (needs the bucket still to exist) | **HUMAN** (reads S3, writes local files) | `aws s3 cp --recursive s3://<BUCKET>/results ./results` |
+| 2 | Save screenshots and evidence now; stop recording | | |
+| 3 | Destroy. Read the plan; type `yes` | **HUMAN** | `terraform -chdir=infra destroy` |
+| 4 | If destroy hangs on the internet gateway or subnets, ALB network interfaces are still releasing: wait 2 to 3 minutes and run again | **HUMAN** | same command |
+| 5 | Empty-list check, instances (expect `[]`) | read | `aws ec2 describe-instances --filters "Name=tag:Project,Values=<PROJECT_NAME>" "Name=instance-state-name,Values=pending,running,stopping,shutting-down" --query "Reservations[].Instances[].InstanceId"` |
+| 5b | Empty-list check, Auto Scaling groups (expect `[]`) | read | `aws autoscaling describe-auto-scaling-groups --query "AutoScalingGroups[].AutoScalingGroupName"` |
+| 6 | Empty-list check, load balancers (expect `[]`) | read | `aws elbv2 describe-load-balancers --query "LoadBalancers[].LoadBalancerName"` |
+| 7 | Delete the local kubeconfig (and unset the variable) | **HUMAN** | bash `rm infra/kubeconfig.yaml; unset KUBECONFIG`; PowerShell `Remove-Item infra\kubeconfig.yaml; Remove-Item Env:KUBECONFIG` |
+| 8 | Cost check: Billing lags by hours, so look again the next day (E-21). Planning rates: about $0.14 to $0.15 per hour with 1 worker, about $0.25 per hour at 3 workers; a forgotten week about $24 | read | Console, Billing and the budget alarm |
+| 9 | Rotate or delete any key that was ever shown on screen | **HUMAN** | |
+| 10 | Update `plan.md` Measurements and the evidence tracker | | |
+
+`<PROJECT_NAME>` is the `project_name` in `terraform.tfvars`. The load balancer list is account-wide, so an unrelated ALB in a shared account is not yours.
+
+Do not stop and start instances to save money: public IPs change and the kubeconfig certificate no longer matches (PRD 13.10). If the server IP did change: `terraform -chdir=infra apply -replace=aws_instance.server`, then `aws autoscaling start-instance-refresh --auto-scaling-group-name <ASG>`, rebuild the kubeconfig and redeploy (all **HUMAN**).
+
+## 10. Troubleshooting
+
+Work from the outside in: cloud resource, Kubernetes, pod, application.
+
+### Terraform and AWS
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| "No valid credential sources found" | Terraform cannot see your login | `aws sts get-caller-identity`; `aws configure` or export credentials (section 2 notes) |
+| `AccessDenied` on `iam:CreateRole` | Learner Lab or limited account | Set `existing_instance_profile` and apply again (24 resources) |
+| Unsupported instance type or zone | Region lacks `t3.medium` in a zone | `instance_type = "t3a.medium"` |
+| `BucketAlreadyExists` | Name clash | Apply again (new suffix) |
+| Key pair or security group already exists | Same `project_name` in a shared account | More unique `project_name` |
+| Destroy hangs on gateway or subnets | ALB interfaces still releasing | Wait 2 to 3 minutes, run again |
+| Service-linked role error for Auto Scaling | Account cannot create it | Account owner runs `aws iam create-service-linked-role --aws-service-name autoscaling.amazonaws.com` once |
+| Launch fails or instances do not start | vCPU quota (L-1216C47A) | Request a quota increase, or `max_size = 2` |
+| Re-apply or destroy fails on the key file (Windows) | Locked or read-only `.pem` | Delete the file by hand, run again |
+
+### SSH and kubectl
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `UNPROTECTED PRIVATE KEY FILE` (Windows) | Key readable by others | `icacls .\<KEY>.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"` |
+| SSH or kubectl times out | Your public IP changed | Update `my_ip_cidr`, `terraform apply` (seconds) |
+| `x509: certificate is valid for ..., not ...` | Server IP changed | Section 9 last paragraph |
+| Only `storm-server` in `get nodes` after 5 minutes | Worker did not join | SSH to the worker and read `sudo tail -n 50 /var/log/tapstorm-bootstrap.log` (the server has the same log; use the `ssh_server` output for it). Find the worker IP with `aws ec2 describe-instances --filters "Name=tag:Role,Values=k3s-agent" "Name=instance-state-name,Values=running" --query "Reservations[].Instances[].PublicIpAddress"` |
+| `kubectl top` says metrics not available | metrics-server starting | Wait 1 to 2 minutes |
+
+### Pods and the app
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| ALB 503 right after apply or deploy | No healthy target yet; `/api/health` must return 200 through Traefik | Wait for pods `1/1`; check `describe-target-health` |
+| ALB 502 or 504 | Traefik reached no working pod | `kubectl -n storm get endpoints`; pod logs |
+| Plain-text `404 page not found` | Ingress missing | `kubectl -n storm get ingress`; re-apply `k8s/50-ingress.yaml` |
+| `ImagePullBackOff` | Wrong name, placeholder left, private repo | Check the `image:` line; make the Docker Hub repo public |
+| `CrashLoopBackOff` with "exec format error" | ARM image on x86 nodes | Rebuild with `--platform linux/amd64`, new tag |
+| `CreateContainerConfigError` on the board | Secret missing | Create `storm-secrets` (section 3 step 7) |
+| Pods Pending | Out of CPU for requests, or waiting for a new worker | `kubectl -n storm describe pod <NAME>` (Events). In the finale this is expected; otherwise `maxReplicas` 8 or request 200m |
+| API pods restart in battle | Liveness failing under load | Raise `timeoutSeconds` or lower `WORK_MS` |
+| HPA shows `<unknown>/50%` | No metrics yet | Wait 2 minutes; `kubectl -n storm top pods` |
+| Board shows no pods | RBAC or ServiceAccount | `kubectl auth can-i list pods -n storm --as=system:serviceaccount:storm:storm-board` |
+| Board loads but nothing moves; `curl -N <ALB>/events` arrives in bursts | The venue network buffers the SSE stream | Switch to the hotspot; keep the fallback video |
+| QR shows the wrong address | Proxy peculiarity | Set `PUBLIC_URL` on the board |
+| Save returns 400 | `RESULTS_BUCKET` empty | Fix env, apply |
+| Save returns `AccessDenied` | Wrong bucket or region, or hop limit 1 | Compare with `terraform -chdir=infra output -raw results_bucket`; check IMDS settings |
+| Many 429 responses | Per-player rate limit working | Normal when hammering |
+
+### Auto Scaling Group
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Workers keep being terminated | Health check type ELB | Must be `EC2` (D-014) |
+| No new machine in the finale | Max still 1, average CPU under 60 percent for under 3 minutes | `aws autoscaling describe-scaling-activities --auto-scaling-group-name "$ASG" --max-items 3`; raise max (section 6); check `TargetTracking` alarms |
+| New machine runs but is not in `get nodes` | User data failed | Read its bootstrap log |
+| `agent-i-...` stuck `NotReady` | Removed by the ASG | `kubectl delete node <NAME>` |
+| Next round too easy | Extra worker still running | Pin `--max-size 1` and wait or delete stale nodes |
+
+## 11. Command index by owner
+
+| Who runs it | Commands |
+|---|---|
+| **HUMAN** (changes AWS, the cluster or secret files) | `terraform apply`, `terraform destroy`, `docker push` / `buildx --push`, `kubectl apply/delete/set/patch/create/rollout/exec/run`, `aws autoscaling update-auto-scaling-group`, `aws ec2 terminate-instances`, `aws s3 cp` to local, kubeconfig fetch |
+| Claude Code (explains, checks, records) | `terraform fmt -check`, `validate`, offline checks, `grep` for placeholders, editing this file and `plan.md` |
+| Either (read-only) | `aws sts get-caller-identity`, `describe-*`, `kubectl get/describe/logs/top`, `curl` to the ALB, `terraform output` |
+
+## 12. Evidence while operating
+
+Capture as you go (names from `plan.md`): E-01 plan summary, E-02 outputs, E-03 nodes, E-04 pod spread, E-06 target health, E-07 board screenshots, E-08 `kubectl -n storm describe hpa storm-api`, E-09 ASG activity, E-10 CloudWatch alarm, E-11 saved round JSON, E-19 destroy output and empty lists, E-21 cost.

@@ -1,0 +1,147 @@
+# storm-board: serves the phone page (/play), the projector page (/board) and the live stream (/events).
+# It reads pods, the HPA and nodes through the Kubernetes API, so it needs a ServiceAccount with a small Role and a read-only ClusterRole for nodes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: storm-board
+  namespace: storm
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: storm-board-reader
+  namespace: storm
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: storm-board-reader
+  namespace: storm
+subjects:
+  - kind: ServiceAccount
+    name: storm-board
+    namespace: storm
+roleRef:
+  kind: Role
+  name: storm-board-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+# Nodes are cluster-scoped, so a namespaced Role cannot grant them (D-041).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: storm-board-nodes
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: storm-board-nodes
+subjects:
+  - kind: ServiceAccount
+    name: storm-board
+    namespace: storm
+roleRef:
+  kind: ClusterRole
+  name: storm-board-nodes
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storm-board
+  namespace: storm
+  labels: { app: storm-board }
+spec:
+  replicas: 1          # exactly one: it holds the round timer and the event history in memory
+  selector:
+    matchLabels: { app: storm-board }
+  template:
+    metadata:
+      labels: { app: storm-board }
+    spec:
+      serviceAccountName: storm-board
+      containers:
+        - name: board
+          image: YOUR_DOCKERHUB_USER/storm-board:1.0   # <-- change to your image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: K8S_MODE
+              value: "on"
+            - name: NAMESPACE
+              value: storm
+            - name: RESULTS_BUCKET              # <-- paste: terraform output -raw results_bucket
+              value: "REPLACE_WITH_RESULTS_BUCKET"
+            - name: AWS_REGION                  # <-- same region as terraform.tfvars (D-044: ap-south-1)
+              value: "ap-south-1"
+            - name: PUBLIC_URL                  # optional: http://<alb_dns_name>/play for the QR code; empty = use the Host header
+              value: ""
+            - name: GAME_TITLE
+              value: "Tap Storm"
+            - name: WORK_MS                     # must equal the API values; shown on the board
+              value: "50"
+            - name: HEAVY_MULT
+              value: "5"
+            - name: COST_PER_HOUR
+              value: "0.14"
+            - name: ROUND_SECONDS
+              value: "150"
+            - name: GRACE_SECONDS
+              value: "45"
+            - name: BREACH_SECONDS
+              value: "20"
+            - name: THRESHOLD_MS
+              value: "500"
+            - name: HOST_KEY                    # from the Secret you create with kubectl
+              valueFrom:
+                secretKeyRef: { name: storm-secrets, key: host-key }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # writable scratch space; the rest of the disk is read-only
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storm-board
+  namespace: storm
+spec:
+  selector: { app: storm-board }
+  ports:
+    - port: 80
+      targetPort: 8000
