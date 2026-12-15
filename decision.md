@@ -7,7 +7,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | ID | Title | Status |
 |---|---|---|
 | D-001 | Product name is configurable | Decided (default `Tap Storm`, confirmed D-044) |
-| D-002 | AWS region | Decided (default `ap-south-1`, confirmed D-044) |
+| D-002 | AWS region | Superseded by D-049 (`us-east-1`) |
 | D-003 | k3s on EC2 instead of EKS | Decided |
 | D-004 | Terraform in one folder with local state | Decided |
 | D-005 | Python 3.12 with FastAPI for both services | Decided |
@@ -54,11 +54,12 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-046 | Phone score and rank come from the phone and one stream frame, not from `/lite` | Decided |
 | D-047 | fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6 | Decided |
 | D-048 | The repository Hydra is public from 2026-12-15 (supersedes the Q-06 default) | Decided |
+| D-049 | Region is us-east-1; AWS access is an IAM user, pip is removed from images | Decided |
 
 ## The rules
 
 - **D-001 Product name is configurable.** The display name is the setting `GAME_TITLE` (default `Tap Storm`). Repository and AWS resources use the `project_name` variable (default `tapstorm`).
-- **D-002 AWS region.** The preferred region is `ap-south-1` (Mumbai), set in `terraform.tfvars`. The default in `variables.tf` stays `us-east-1` because every account type, including Learner Lab, has it.
+- **D-002 AWS region (superseded by D-049: the region is `us-east-1`).** The preferred region is `ap-south-1` (Mumbai), set in `terraform.tfvars`. The default in `variables.tf` stays `us-east-1` because every account type, including Learner Lab, has it.
 - **D-003 k3s on EC2 instead of EKS.** Kubernetes is k3s: one server node and workers from an Auto Scaling Group, all EC2.
 - **D-004 Terraform in one folder with local state.** All AWS resources are in `infra/`, one root module, state stored in the local file `terraform.tfstate`.
 - **D-005 Python 3.12 with FastAPI for both services.** Both services use Python 3.12, FastAPI and Uvicorn.
@@ -167,3 +168,11 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** The PRD, plan, decisions and code are public, and history cannot be un-published once indexed. From now on never commit AWS keys, the host key, `*.pem`, state or tfvars; the pre-commit hook and `scripts/check_secrets.sh` stay on. Any key ever shown on screen must be rotated (T-093). Account ids, bucket names and IPs belong in tfvars and Terraform output only, never in tracked files.
 - **Status.** Decided.
 - **Date and task.** 2026-12-15, T-093 hygiene.
+
+### D-049 Region us-east-1, IAM user access, pip removed from images
+- **Decision.** The human chose `us-east-1` (supersedes the `ap-south-1` default of D-002/D-044; `variables.tf` already defaults to it). AWS work uses the IAM user `tapstorm-operator`, not root. Both Dockerfiles uninstall pip, setuptools and wheel after installing requirements.
+- **Alternatives considered.** Keep `ap-south-1`; keep root credentials; a multi-stage build to shrink the API image.
+- **Why.** The account's CLI default and quotas are in us-east-1, which every account type offers. Root keys bypass least privilege and the repo is public. Removing pip stops package installs at run time. It does not shrink the image (the base layers keep their own copy): measured 2026-12-16, unpacked layers are 156 MB (API) and 221 MB (board), while `docker images` with the containerd store shows 205 MB and 289 MB; which measure T-013 and T-038 mean is still open.
+- **Consequence and trade-off.** `terraform.tfvars` must say `us-east-1`; `AWS_REGION` and `COST_PER_HOUR` in the manifests must match it (T-041). The IAM user holds AdministratorAccess for the project; narrow or delete it at teardown (T-092). No account id is stored in tracked files.
+- **Status.** Decided.
+- **Date and task.** 2026-12-15, T-002, T-013, T-038.

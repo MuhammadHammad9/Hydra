@@ -106,8 +106,12 @@ class TimingBodyLimitMiddleware:
                 if not any(k.lower() == b"cache-control" for k, _ in headers):
                     headers.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": headers}
+            if message["type"] == "http.response.start":
+                nonlocal started
+                started = True
             await send(message)
 
+        started = False
         too_big = False
         length = dict(scope["headers"]).get(b"content-length")
         if length is not None:
@@ -140,7 +144,17 @@ class TimingBodyLimitMiddleware:
             await response(scope, receive, send_no_store)
             return
 
-        await self.app(scope, receive, send_no_store)
+        try:
+            await self.app(scope, receive, send_no_store)
+        except Exception as exc:
+            # Not re-raised: the server would answer without no-store and log a traceback.
+            logger.error("unexpected error: %s", type(exc).__name__)
+            if not started:
+                await internal_error()(scope, receive, send_no_store)
+
+
+def internal_error() -> JSONResponse:
+    return JSONResponse({"detail": "Internal error"}, status_code=500)
 
 
 def tune_gil() -> None:
@@ -172,11 +186,10 @@ app.add_middleware(TimingBodyLimitMiddleware)
 
 @app.exception_handler(redis.RedisError)
 @app.exception_handler(json.JSONDecodeError)
-@app.exception_handler(Exception)
 async def unexpected_error(_request: Request, exc: Exception):
     """One log line per unexpected error; the body stays JSON (FR-A-10, FR-A-13)."""
     logger.error("unexpected error: %s", type(exc).__name__)
-    return JSONResponse({"detail": "Internal error"}, status_code=500)
+    return internal_error()
 
 
 def burn_cpu(ms: float) -> float:

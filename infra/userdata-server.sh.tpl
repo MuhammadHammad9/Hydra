@@ -9,7 +9,8 @@ IMDS_TOKEN=$(curl -sf -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws
 PUBLIC_IP=$(curl -sf -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
 [ -n "$PUBLIC_IP" ] || { echo "no public IP from the metadata service"; exit 1; }
 
-curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=stable K3S_TOKEN="${k3s_token}" sh -s - server \
+curl -sfL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/k3s-install.sh https://get.k3s.io
+INSTALL_K3S_CHANNEL=stable K3S_TOKEN="${k3s_token}" sh /tmp/k3s-install.sh server \
   --node-name storm-server \
   --write-kubeconfig-mode 644 \
   --tls-san "$PUBLIC_IP"

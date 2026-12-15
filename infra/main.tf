@@ -249,6 +249,7 @@ resource "aws_instance" "server" {
   root_block_device {
     volume_size = 20
     volume_type = "gp3"
+    tags        = { Name = "${var.project_name}-k3s-server-root", Project = var.project_name, ManagedBy = "Terraform" }
   }
   # The instance profile must exist (and have propagated) before an instance can use it.
   depends_on = [
@@ -341,7 +342,12 @@ resource "aws_launch_template" "agent" {
   }))
   tag_specifications {
     resource_type = "instance"
-    tags          = { Name = "${var.project_name}-k3s-agent", Role = "k3s-agent", Project = var.project_name }
+    tags          = { Name = "${var.project_name}-k3s-agent", Role = "k3s-agent", Project = var.project_name, ManagedBy = "Terraform" }
+  }
+  # default_tags do not reach what the Auto Scaling Group launches, so tag the volumes here.
+  tag_specifications {
+    resource_type = "volume"
+    tags          = { Name = "${var.project_name}-k3s-agent-root", Project = var.project_name, ManagedBy = "Terraform" }
   }
 }
 

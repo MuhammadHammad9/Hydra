@@ -34,5 +34,6 @@ Thumbs.db
 
 # results downloaded from S3 and recordings
 results/
+evidence/
 *.mp4
 *.mov

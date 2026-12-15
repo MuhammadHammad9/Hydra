@@ -59,7 +59,14 @@ def read_cluster(settings) -> dict:
         settings.namespace, label_selector="app=storm-api", _request_timeout=5
     )
     nodes = _k8s["core"].list_node(_request_timeout=5)
-    hpa = _k8s["hpa"].read_namespaced_horizontal_pod_autoscaler(
-        "storm-api", settings.namespace, _request_timeout=5
-    )
-    return map_cluster(pods.items, nodes.items, hpa)
+    hpa_error = None
+    try:
+        hpa = _k8s["hpa"].read_namespaced_horizontal_pod_autoscaler(
+            "storm-api", settings.namespace, _request_timeout=5
+        )
+    except Exception as exc:  # pods and nodes are still worth showing; the poller reports it
+        hpa, hpa_error = None, f"HPA {type(exc).__name__}"
+    out = map_cluster(pods.items, nodes.items, hpa)
+    if hpa_error:
+        out["hpa_error"] = hpa_error
+    return out

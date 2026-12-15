@@ -50,10 +50,11 @@ def test_tc_k_01_objects_exist_in_namespace_storm():
             assert d["metadata"]["namespace"] == "storm", d["metadata"]["name"]
 
 
-def test_tc_k_01_placeholders_are_only_the_expected_ones():
+def test_k8s_no_unexpected_placeholders():
     text = "\n".join(f.read_text(encoding="utf-8") for f in K8S.glob("*.yaml"))
     found = {w for w in text.replace('"', " ").split() if "YOUR_" in w or "REPLACE_" in w}
-    assert found == {
+    # A subset: the human fills these in at deploy time (T-041), after which none remain.
+    assert found <= {
         "YOUR_DOCKERHUB_USER/storm-api:1.0",
         "YOUR_DOCKERHUB_USER/storm-board:1.0",
         "REPLACE_WITH_RESULTS_BUCKET",

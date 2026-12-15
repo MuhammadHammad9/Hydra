@@ -45,7 +45,7 @@ again, then `kubectl -n storm rollout restart deployment/storm-board`.
 | `20-api.yaml` | `YOUR_DOCKERHUB_USER` in the image | Docker Hub user name (Q-02) |
 | `40-board.yaml` | `YOUR_DOCKERHUB_USER` in the image | same |
 | `40-board.yaml` | `RESULTS_BUCKET` = `REPLACE_WITH_RESULTS_BUCKET` | `terraform output -raw results_bucket` |
-| `40-board.yaml` | `AWS_REGION` (set to `ap-south-1`, D-044) | must equal the region in `terraform.tfvars` |
+| `40-board.yaml` | `AWS_REGION` (set to `us-east-1`, D-049) | must equal the region in `terraform.tfvars` |
 | `40-board.yaml` | `COST_PER_HOUR` (0.14) | region and instance dependent: check against the cost rate measured in T-024 |
 | `40-board.yaml` | `PUBLIC_URL` (empty by default) | optional: `http://<alb_dns_name>/play`; empty makes the QR use the Host header |
 

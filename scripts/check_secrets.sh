@@ -18,6 +18,17 @@ if [ -n "$hits" ]; then
   fail=1
 fi
 
+# A literal host key in the index (staged and tracked content). Variables and placeholders do not
+# start with a value character. Allowed: the documented local key, test values, the name itself.
+hostkey='(HOST_KEY|host-key)["'\'']?\]?[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9+/_][A-Za-z0-9+/_.=-]*'
+allowed='[:=][[:space:]]*["'\'']?(devkey|test-host-key|k|HOST_KEY)$'
+hits=$(git grep --cached -I -n -o -E "$hostkey" 2>/dev/null | grep -v -E "$allowed" | cut -d: -f1,2 | sort -u || true)
+if [ -n "$hits" ]; then
+  echo "BLOCKED: a literal host key value (values not shown) at:"
+  echo "$hits" | sed 's/^/  /'
+  fail=1
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "check_secrets: OK"
 fi

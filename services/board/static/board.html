@@ -21,7 +21,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 background:radial-gradient(90% 70% at 20% -10%,#1c1511 0,transparent 60%),
 repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.012) 3px 4px)}
 #app{position:relative;z-index:1;height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:var(--u);padding:var(--u)}
-.label{font:600 max(11px,.78vw)/1.2 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.label{font:600 max(11px,.94vw)/1.2 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
 .card{background:var(--panel);border:1px solid var(--line);padding:var(--u);position:relative}
 .card>.label::before{content:"+ ";color:var(--acc)}
 /* header */
@@ -37,7 +37,7 @@ box-shadow:inset 0 0 0 1px var(--text);min-width:9ch;text-align:center}
 .chip.over{background:var(--bone);color:var(--on-bone);box-shadow:none}
 @keyframes blink{50%{opacity:.8}}
 .timer{font:800 3.6vw/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em;min-width:4.2ch}
-#conn{font:700 max(12px,.85vw) var(--mono);color:var(--amber);letter-spacing:.06em;text-transform:uppercase}
+#conn{font:700 max(12px,.94vw) var(--mono);color:var(--amber);letter-spacing:.06em;text-transform:uppercase}
 #conn:empty{display:none}
 .metrics{margin-left:auto;flex-direction:row!important;padding:0!important;border-right:0!important}
 .metric{padding:calc(var(--u)*.8) calc(var(--u)*1.6);min-width:9vw;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
@@ -49,7 +49,7 @@ box-shadow:inset 0 0 0 1px var(--text);min-width:9ch;text-align:center}
 #breach i{position:absolute;inset:0 auto 0 0;width:0;background:var(--acc);transition:width .25s linear}
 #breach::after{content:"";position:absolute;inset:0;pointer-events:none;
 background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),var(--bg) calc(5% - 2px) 5%)}
-#breachText{font:600 max(12px,.85vw) var(--mono);margin-top:3px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+#breachText{font:600 max(12px,.94vw) var(--mono);margin-top:3px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 /* main */
 main{display:grid;grid-template-columns:5% minmax(0,1fr) 30%;gap:var(--u);min-height:0}
 #net{position:relative;overflow:hidden;background:var(--panel-2);border:1px solid var(--line);display:flex;
@@ -61,30 +61,28 @@ animation:flow 1.6s linear infinite}
 #nodes{display:flex;gap:var(--u);min-width:0;min-height:0;overflow:hidden}
 .col{flex:1 1 0;min-width:0;background:var(--panel-2);border:1px solid var(--line);
 padding:var(--u);display:flex;flex-direction:column;gap:var(--u);min-height:0;animation:appear .4s var(--ease)}
-.col h3{margin:0;padding-bottom:.5em;border-bottom:1px solid var(--line);font:700 max(12px,.9vw) var(--mono);
+.col h3{margin:0;padding-bottom:.5em;border-bottom:1px solid var(--line);font:700 max(12px,.94vw) var(--mono);
 letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .col h3::before{content:"NODE / ";opacity:.55}
-.pods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*.7);align-content:start}
+.pods{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(64px,5vw),1fr));gap:calc(var(--u)*.7);align-content:start}
 .pod{--heat:0;border:2px solid var(--bone);
 background:color-mix(in srgb,var(--acc) calc(var(--heat)*70%),var(--panel-2));color:var(--text);
-padding:.3em .2em;text-align:center;font:700 max(12px,.85vw) var(--mono);letter-spacing:.04em;min-height:4.2vw;
+padding:.3em .1em;text-align:center;font:700 max(12px,.94vw) var(--mono);letter-spacing:.04em;min-height:4.2vw;
 display:flex;flex-direction:column;justify-content:center;animation:appear .45s var(--spring);transition:background .35s,opacity .3s,border-color .3s}
-.pod small{display:block;font:600 max(10px,.7vw) var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.pod small{display:block;font:600 max(11px,.94vw) var(--mono);color:var(--muted);text-transform:uppercase}
 .pod.hot small{color:var(--text)}
 .pod.starting{border-style:dashed;border-color:var(--amber);background:#2a2208}
 .pod.pending{border-style:dashed;border-color:var(--acc);
 background:repeating-linear-gradient(135deg,#2a0f08 0 6px,#1a0a06 6px 12px);animation:appear .45s var(--spring),blink 1.2s steps(2,jump-none) infinite}
 .pod.terminating{border-style:dashed;border-color:#6d6f76;background:#17181b;opacity:.55}
-.pod.pulse{animation:pulse .15s ease-out}
 @keyframes appear{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
-@keyframes pulse{from{box-shadow:0 0 0 0 var(--text)}to{box-shadow:0 0 0 6px transparent}}
 .dot{position:fixed;left:0;top:0;width:9px;height:9px;pointer-events:none;z-index:3;border-radius:50%;
 box-shadow:0 0 8px 1px currentColor}
 .dot.h{width:14px;height:14px;box-shadow:0 0 0 3px rgba(255,194,51,.85),0 0 16px 4px rgba(255,194,51,.5)}
 /* rail */
 #rail{display:flex;flex-direction:column;gap:var(--u);min-height:0}
-#qr{text-align:center}#qr img{width:min(16vw,34vh);background:#fff;padding:8px;margin-top:.4em}
-#joinUrl{font:700 max(12px,.9vw) var(--mono);word-break:break-all;margin-top:.3em}
+#qr{text-align:center}#qr img{width:min(14vw,24vh);background:#fff;padding:8px;margin-top:.4em}
+#joinUrl{font:700 max(12px,.94vw) var(--mono);word-break:break-all;margin-top:.3em}
 .lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .lb li{display:flex;gap:.7em;align-items:center;padding:.38em 0;border-top:1px solid var(--line);font-family:var(--mono)}
 .lb li:first-child{border-top:0}
@@ -92,7 +90,7 @@ box-shadow:0 0 8px 1px currentColor}
 .lb .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb .sc{font-variant-numeric:tabular-nums;font-weight:800}
 #spark{width:100%;height:7vh;display:block;margin-top:.4em}
-#hpa{font:600 max(12px,.9vw) var(--mono);margin-top:.4em;letter-spacing:.02em}
+#hpa{font:600 max(12px,.94vw) var(--mono);margin-top:.4em;letter-spacing:.02em}
 #finale{border-color:var(--acc);font:800 max(12px,.95vw) var(--mono);text-transform:uppercase;letter-spacing:.04em;
 background:repeating-linear-gradient(135deg,#1a0a06 0 10px,#241008 10px 20px);animation:blink 1.4s steps(2,jump-none) infinite}
 /* banners */
@@ -102,19 +100,27 @@ background:repeating-linear-gradient(135deg,#1a0a06 0 10px,#241008 10px 20px);an
 padding:.55em .6em;animation:slam .5s var(--spring);text-wrap:balance;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
 #winner.players{background:var(--acc);color:var(--on-acc)}#winner.cloud{background:var(--bone);color:var(--on-bone)}
 @keyframes slam{from{transform:translateY(-130%) scale(.96)}to{transform:none}}
+/* summary card: takes over when the 8 s winner banner ends; leaves the rail visible */
+#card{position:fixed;left:8%;right:33%;top:24vh;z-index:6;border:2px solid var(--bone);padding:calc(var(--u)*2);
+box-shadow:0 30px 80px -20px rgba(0,0,0,.8);animation:appear .4s var(--ease)}
+#cardWinner{display:block;font:900 3.2vw/1 var(--display);letter-spacing:-.04em;text-transform:uppercase;margin:.2em 0 .5em}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--u)}
+.stats b{display:block;font:800 max(32px,2.5vw)/1.1 var(--mono);font-variant-numeric:tabular-nums}
 /* host */
 #host{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line)}
 #host button{min-height:44px;padding:0 1.3em;border:0;border-right:1px solid var(--line);border-radius:0;
-background:var(--panel);color:var(--text);font:800 max(12px,.85vw) var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
+background:var(--panel);color:var(--text);font:800 max(12px,.94vw) var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
 transition:background .12s,transform .08s}
 #host button:not([disabled]){background:var(--bone);color:var(--on-bone)}
 #host button:not([disabled]):hover{background:var(--acc);color:var(--on-acc)}
 #host button:not([disabled]):active{transform:translateY(1px)}
 #host button[disabled]{color:#7d7d77;cursor:default}
 button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
-#toast{margin-left:auto;align-self:center;padding:0 1em;background:transparent;font:700 max(12px,.9vw) var(--mono)}#toast.bad{color:#ff9d80}
+#toast{margin-left:auto;align-self:center;padding:0 1em;background:transparent;font:700 max(12px,.94vw) var(--mono)}#toast.bad{color:#ff9d80}
 @media (max-width:900px){main{grid-template-columns:1fr}#net{display:none}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* reduced motion: no flying dots; a served pod keeps a still outline until the next snapshot */
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}
+.pod.hit{outline:3px solid var(--text);outline-offset:1px}}
 </style>
 </head>
 <body>
@@ -143,7 +149,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
         <img id="qrImg" alt="QR code to join the game" src="/qr.svg"><div id="joinUrl"></div>
       </div>
       <div class="card"><span class="label">Top 5</span><ol id="lb" class="lb" style="margin:.4em 0 0;padding:0"></ol></div>
-      <div class="card"><span class="label">p95, last 60 s (dashed: threshold)</span>
+      <div class="card" id="sparkCard"><span class="label">p95, last 60 s (dashed: threshold)</span>
         <svg id="spark" viewBox="0 0 120 40" preserveAspectRatio="none" role="img" aria-label="p95 history"></svg></div>
       <div class="card"><span class="label">Autoscaler</span><div id="hpa">HPA: waiting for data</div></div>
       <div id="finale" class="card" hidden></div>
@@ -158,6 +164,14 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   </div>
 </div>
 <div id="winner" class="banner" hidden role="status"></div>
+<section id="card" class="card" hidden aria-label="Round summary">
+  <span class="label">Round summary</span><b id="cardWinner"></b>
+  <div class="stats">
+    <div><span class="label">Peak pods</span><b id="cardPods">-</b></div>
+    <div><span class="label">Peak req/s</span><b id="cardRps">-</b></div>
+    <div><span class="label">Cost</span><b id="cardCost">-</b></div>
+  </div>
+</section>
 
 <script>
 "use strict";
@@ -167,6 +181,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   var MAX_DOTS = 300, FLIGHT_MS = 600;
   var snap = null, info = { threshold: 500, breach_seconds: 20 };
   var podEls = {}, colEls = {}, activeDots = 0, goneTimers = {};
+  var peakRps = null, peakRound = null; // the snapshot has no peak req/s: tracked here per round
   var key = new URLSearchParams(location.search).get("key");
 
   function text(el, v) { if (el.textContent !== String(v)) el.textContent = v; }
@@ -201,6 +216,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     renderNodes(s);
     renderRail(s);
     renderWinner(s);
+    renderSummary(s);
     hostButtons(s.phase);
     spawnDots(s.dots || []);
   }
@@ -259,6 +275,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 
   function renderRail(s) {
     $("qr").hidden = s.phase !== "lobby";
+    $("sparkCard").hidden = s.phase === "lobby"; // no history yet, and the QR needs the room
     var lb = $("lb"); lb.textContent = "";
     (s.leaders || []).slice(0, 5).forEach(function (r, i) {
       var li = document.createElement("li"), d = document.createElement("span"), n = document.createElement("span"), sc = document.createElement("span");
@@ -305,13 +322,25 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     } else w.hidden = true;
   }
 
+  function renderSummary(s) {
+    if (s.round !== peakRound) { peakRound = s.round; peakRps = null; }
+    if (s.phase === "warmup" || s.phase === "battle") peakRps = Math.max(peakRps || 0, s.rps);
+    var c = $("card");
+    c.hidden = !(s.phase === "over" && !(s.banner_ms_left > 0) && s.winner);
+    if (c.hidden) return;
+    text($("cardWinner"), s.winner === "players" ? "Players win" : "Cloud wins");
+    text($("cardPods"), s.peak_pods);
+    text($("cardRps"), peakRps === null ? "-" : peakRps); // "-" if this page missed the round
+    text($("cardCost"), "$" + s.cost.toFixed(2));
+  }
+
   // ---- dots ----------------------------------------------------------------------------------
   function spawnDots(dots) {
     var strip = $("net").getBoundingClientRect();
     dots.forEach(function (d) {
       var pod = podEls[d.pod];
       if (!pod) return;
-      if (reduced) { pod.classList.remove("pulse"); void pod.offsetWidth; pod.classList.add("pulse"); return; }
+      if (reduced) { pod.classList.add("hit"); return; }
       if (activeDots >= MAX_DOTS) return;
       var to = pod.getBoundingClientRect();
       var x0 = strip.left + strip.width / 2, y0 = strip.top + Math.random() * strip.height;
@@ -333,7 +362,11 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     var es = new EventSource("/events");
     es.onopen = function () { text($("conn"), ""); };
     es.onmessage = function (e) { text($("conn"), ""); try { render(JSON.parse(e.data)); } catch (x) {} };
-    es.onerror = function () { text($("conn"), "reconnecting..."); };
+    es.onerror = function () {
+      text($("conn"), "reconnecting...");
+      // 502/503 during a board restart closes the stream for good (readyState 2): open a new one.
+      if (es.readyState === 2) { es.close(); setTimeout(connect, 2000); }
+    };
   }
 
   // ---- host bar --------------------------------------------------------------------------------

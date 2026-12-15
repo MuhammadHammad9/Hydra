@@ -7,6 +7,9 @@ status=0
 run() { echo "== $*"; "$@" || status=1; }
 skip() { echo "-- skipped: $*"; }
 
+# Use the project's virtual environment so ruff, pytest and kubernetes-validate are found.
+if [ -d .venv/Scripts ]; then PATH="$PWD/.venv/Scripts:$PATH"; elif [ -d .venv/bin ]; then PATH="$PWD/.venv/bin:$PATH"; fi
+
 # Find a Python that really runs (on Windows `python3` can be the Store stub that only prints a hint).
 PY=""
 for cand in python3 python "py -3"; do

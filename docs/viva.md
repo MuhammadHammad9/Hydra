@@ -1,6 +1,6 @@
 # Viva crib: Tap Storm (T-083 draft)
 
-Status: DRAFT. Nothing here has run on AWS yet. Every number is tagged as the PRD tags it, or says "not measured yet". Re-read after T-051, T-060, T-061 and fill section 5 from `plan.md` Measurements. Source of the 16 questions: PRD 20.4.
+Status: DRAFT (updated 2026-12-16). Nothing here has run on AWS yet; `terraform plan` (read-only) is the only command run against the account. Every number is tagged as the PRD tags it, or says "not measured yet". Re-read after T-051, T-060, T-061 and fill section 5 from `plan.md` Measurements. Source of the 16 questions: PRD 20.4.
 
 Tags: **[P]** tested in a prototype (the PRD meaning; nothing in this project has reached that on AWS yet), **[D]** designed from documentation, **[M]** modelled estimate. **[U]** means unit-tested against fakes (pytest with fakeredis and moto on the laptop): real code, but never run against a real Redis, S3 or cluster.
 
@@ -22,7 +22,7 @@ Each answer is about 30 seconds. "Status" says what has been run.
 | Q10 | How are host actions protected? | D-018; TC-S-03; E-14 |
 | Q11 | Weakest points? | PRD 3.4; section 2 below |
 | Q12 | How do you know the game is fair? | TC-L-04; E-18 |
-| Q13 | Why measure latency on the server? | D-009; TC-A-14 |
+| Q13 | Why measure latency on the server? | D-009; TC-A-13 |
 | Q14 | How does the board know the pods? | D-026, D-041; TC-K-08 |
 | Q15 | What would production change? | section 2 below |
 | Q16 | Were bots used? | D-023; TC-T-01 |
@@ -45,7 +45,7 @@ Each API pod requests 250m CPU. When the nodes' CPU is fully reserved the schedu
 ### Q4. What is the difference between the HPA and the Auto Scaling Group?
 The HPA changes the number of pod replicas (target 50 percent CPU, 2 to 10 pods, D-012) and reacts in seconds. The ASG changes the number of EC2 workers (min 1, max 3 in `infra/main.tf`, target tracking at 60 percent CPU, D-013) and reacts in minutes. The first reads metrics-server; the second reads CloudWatch.
 - Evidence: `k8s/30-hpa.yaml`, `infra/main.tf` (ASG, `target_value = 60`), D-035, E-08, E-09, E-10.
-- Status: manifests **[D]**, schema-checked only; Terraform **[D]**, `fmt` and `validate` pass, never planned or applied. Timings: not measured yet (T-061 expects 300 to 360 s for a new worker, **[M]**).
+- Status: manifests **[D]**, schema-checked only; Terraform **[D]**, `fmt`, `validate` and a read-only `plan` pass, never applied. Timings: not measured yet (T-061 expects 300 to 360 s for a new worker, **[M]**).
 
 ### Q5. Why not EKS?
 EKS has a control-plane fee, takes longer to create and needs IAM permissions that a student account may lack. k3s is standard Kubernetes on EC2, so the manifests would work on EKS. The price is a single control-plane node.
@@ -59,8 +59,8 @@ They react to Pending pods, which is better than CPU. They need more setup than 
 
 ### Q7. How do pods write to S3 without access keys?
 EC2 nodes carry an instance profile. boto3 asks the metadata service (IMDSv2, token required) for temporary credentials. The role allows only `s3:PutObject` on `results/*` of one bucket. The board writes `results/round-<id>-<epoch>.json` (D-029).
-- Evidence: `infra/main.tf` (`Action = ["s3:PutObject"]`, `http_tokens = "required"`), `services/board/app.py` (`put_object`), TC-I-04, TC-B-06.
-- Status: save path tested locally against moto **[U]**. IAM role and IMDS settings **[D]**: never applied. Hop limit is 2 so pods can reach IMDS (D-025).
+- Evidence: `infra/main.tf` (`Action = ["s3:PutObject"]`, `http_tokens = "required"`), `services/board/app.py` (`put_object`), TC-I-04, TC-B-13.
+- Status: save path tested locally against moto **[U]**. IAM role and IMDS settings **[D]**: seen in `terraform plan`, never applied. Hop limit is 2 so pods can reach IMDS (D-025).
 
 ### Q8. Prove that the role is least privilege.
 From a board pod, `list_objects_v2` returns `AccessDenied`; pressing Save in the host bar still works (security proof 1). I also show the Terraform policy: one action, one prefix, no wildcard. Be precise about the limit: the role belongs to the node, so any pod on the node can write under `results/`; the proof covers which S3 actions are possible, not which pod may use them.
@@ -74,8 +74,8 @@ Only pods labeled `app=storm-api` or `app=storm-board` may connect to Redis. A p
 
 ### Q10. How are host actions protected?
 Start, reset and save need `?key=` matching a Kubernetes Secret. The board compares with `hmac.compare_digest`; a wrong key returns 403 and the key is not logged. The key travels in the URL over plain HTTP, which we accept (D-017, D-018).
-- Evidence: `services/board/app.py` (`compare_digest`, 403 "Wrong host key"), TC-B-06, TC-S-03, E-14, `k8s/secrets.md`.
-- Status: tested locally **[U]** (TC-B-06). The curl proof through the ALB: not run.
+- Evidence: `services/board/app.py` (`compare_digest`, 403 "Wrong host key"), TC-B-07, TC-S-03, E-14, `k8s/secrets.md`.
+- Status: tested locally **[U]** (TC-B-07). The curl proof through the ALB: not run.
 
 ### Q11. What are the weakest points of the design?
 Single control-plane node, public subnets without NAT, plain HTTP, one Redis without persistence, one board replica, and the node-wide instance role. Plus one we found ourselves: pods can read the k3s join token (section 2). Each is a conscious choice with a reason.
@@ -89,7 +89,7 @@ We cannot prove fairness analytically. The capacity model only gave a first gues
 
 ### Q13. Why is latency measured on the server and not the phone?
 Phone radio and browser add noise unrelated to the cluster. The API records time at ASGI entry (a pure ASGI middleware) and reports `ms` in each tap event, so it includes queueing inside the pod but not the network (D-009). The board takes p95 over 10 s, nearest rank, at least 5 samples (D-039).
-- Evidence: D-009, D-039, `services/board/board_rules.py` (`percentile`), TC-A-14, TC-B-01 (pins n=5, 11, 21, 31).
+- Evidence: D-009, D-039, `services/board/board_rules.py` (`percentile`), TC-A-13, TC-B-01 (pins n=5, 11, 21, 31).
 - Status: tested locally **[U]**.
 
 ### Q14. How does the board know the pods?
@@ -105,7 +105,7 @@ HTTPS with a certificate and a domain, private subnets with NAT, EKS or three k3
 ### Q16. Were bots used? How do we know?
 Yes, to create load. Every bot joins as `BOT-<tag>-NN`, the board shows that label, the video has a "BOT" caption and says when they run. The plan is for real people to play in each rehearsal round (T-080, not done yet).
 - Evidence: D-023, FR-T-02, TC-T-01, E-18, E-20.
-- Status: bot tool built and unit-tested against a fake of the API (TC-T-01 to TC-T-04, **[U]**); not yet run against the real API or on AWS (T-037, T-061). Rehearsals not done.
+- Status: bot tool unit-tested against a fake of the API (TC-T-01 to TC-T-04, **[U]**); one local Docker Compose round with 5 bots recorded (T-037). Not run on AWS (T-061). Rehearsals not done.
 
 ## 2. Conscious shortcuts
 
@@ -122,7 +122,7 @@ Name these before the examiner asks (PRD 3.4).
 | Join token exposure | The k3s join token is in user data. With IMDS hop limit 2 any pod can read it. Needed so pods reach the S3 role | Hop limit 1 plus IRSA, or an egress NetworkPolicy blocking 169.254.169.254 (stretch S-07) | T12, `plan.md` Handover |
 | ASG scales on CPU | Week 6 tool, no extra software | Cluster Autoscaler or Karpenter on Pending pods | D-013 |
 
-Related limits to know: EC2 vCPU quota (finale needs 1 server + 3 workers = 8 vCPU; new accounts may allow 5, check Service Quotas L-1216C47A); Terraform and manifests were never applied (PRD 20.3).
+Related limits to know: EC2 vCPU quota (finale needs 1 server + 3 workers = 8 vCPU; new accounts may allow 5, check Service Quotas L-1216C47A); Terraform and manifests were never applied (PRD 20.3). The quota in the account was read as 16 vCPU on 2026-12-16 (`plan.md` T-021).
 
 ## 3. What we changed from the PRD and why
 
@@ -133,15 +133,18 @@ Related limits to know: EC2 vCPU quota (finale needs 1 server + 3 workers = 8 vC
 | D-042 | Phones poll `/lite` every 2 s, not 1 s. The PRD disagreed with itself; FR-P-05 (a MUST) says 2 s. Halves read load at 300 players. Phone may show a phase change up to 2 s late | Decided, confirmed D-044 |
 | D-045 | API sets `sys.setswitchinterval(0.0005)` and runs with `--no-access-log`. With the default 5 ms interval, local health calls took 100 to 440 ms while 40 threads spun (FR-A-01 wants under 50 ms); 0.5 ms gave about 2 ms after the first samples **[P: local, Windows]** | Decided; must be re-measured on the pod (T-051) |
 | D-046 | Phone counts its own score from fire responses and gets rank only at OVER from one read of the `/events` first frame. Avoids a per-phone Redis read in `/lite` and 300 open streams. Local score can drift after dropped requests | Decided |
-| D-047 | `fastapi 0.168.1` and `starlette 1.10.0` replace `fastapi 0.115.6`. `pip-audit` found 7 advisory ids (6 distinct issues counted in decision.md) in `starlette 0.41.3`, a local result not measured on the pod; with the new pins it reports none. 140 tests pass locally on Python 3.12 | Decided; Docker images not rebuilt yet (T-013, T-038) |
+| D-047 | `fastapi 0.168.1` and `starlette 1.10.0` replace `fastapi 0.115.6`. `pip-audit` found 7 advisory ids (6 distinct issues counted in decision.md) in `starlette 0.41.3`, a local result not measured on the pod; with the new pins it reports none. 150 tests pass locally on Python 3.12 (2026-12-16) | Decided; images built locally 2026-12-16, never pushed or run on the cluster (T-013, T-038 still open on the size limit) |
+| D-048 | The repository is public, not private as PRD 16.5 says. History cannot be un-published, so secrets, account ids and IPs must never be committed | Decided |
+| D-049 | Region `us-east-1` (not `ap-south-1`), an IAM user instead of root, and pip removed from the images | Decided |
 
 ## 4. Honest status summary (say this if asked "what works?")
 
 | Area | State |
 |---|---|
-| API and rules engine, board logic, SSE, host actions | Tested locally with fakeredis and moto **[U]** |
-| Phone and projector pages, bots, compose | Not finished (T-034 to T-037) |
-| Terraform | `fmt` and `validate` pass; never planned or applied **[D]** |
+| API and rules engine, board logic, SSE, host actions, bots | Tested locally with fakeredis and moto **[U]** |
+| Phone and projector pages | Written; checked in a desktop browser pane with emulated sizes, not on a real phone |
+| Local Docker Compose | Runs; one round with 5 bots recorded in `plan.md` T-037; a real phone and a Git Bash run still open |
+| Terraform | `fmt`, `validate` and a read-only `plan` (27 to add) done; never applied **[D]** |
 | Manifests | Schema-checked only **[D]** |
 | Security proofs, scaling timings, fairness | Not run; all numbers not measured yet |
 

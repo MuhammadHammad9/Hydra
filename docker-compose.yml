@@ -47,6 +47,10 @@ services:
       - POD_NAME=$$HOSTNAME exec uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
     deploy:
       replicas: 2
+      # Same cap as one pod on AWS (k8s/20-api.yaml), so local load behaves like the cluster.
+      resources:
+        limits:
+          cpus: "0.50"
     environment:
       REDIS_URL: redis://redis:6379/0
       # POD_NAME is set from the container hostname by the entrypoint below, so each replica

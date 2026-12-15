@@ -45,6 +45,10 @@ Do these in order. Stop at the first failure.
 | 8 | Wait 2 to 3 minutes for k3s to start on server and first worker | | |
 | 9 | Fix key file permissions (Windows; `file_permission = 0400` does nothing on NTFS) | **HUMAN** (local file change) | PowerShell, in `infra`: `icacls .\<KEY>.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"`. Linux or macOS: `chmod 600 <KEY>.pem` |
 | 10 | Write down outputs | read | `terraform -chdir=infra output` (outputs: `play_url`, `board_url`, `alb_url`, `server_public_ip`, `ssh_server`, `results_bucket`, `kubeconfig_linux_mac`, `kubeconfig_windows`, `asg_name`) |
+| 11 | Pin the worker group to max 1 (every apply restores max 3) | **HUMAN** | bash `aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$(terraform -chdir=infra output -raw asg_name)" --max-size 1`; PowerShell `aws autoscaling update-auto-scaling-group --auto-scaling-group-name (terraform -chdir=infra output -raw asg_name) --max-size 1` |
+| 12 | Confirm min 1, desired 1, max 1 | read | section 4, "Check" row |
+
+Do T-024 checks of `max_size = 3` (TC-I-05) before step 11. Raise the max again only for the finale (section 6).
 
 Notes:
 - On Windows a locked `.pem` can make a re-apply or destroy fail; delete the file by hand then.
@@ -57,11 +61,13 @@ Run from the repository root. `<ALB>` below means `terraform -chdir=infra output
 
 | # | Step | Who | Command |
 |---|---|---|---|
-| 1 | Build and push both images (amd64). Replace `<USER>` with your Docker Hub user; keep repos public | **HUMAN** (`docker push`) | `docker buildx build --platform linux/amd64 -t <USER>/storm-api:1.0 --push services/api` and the same for `storm-board` with `services/board` |
-| 2 | Kubeconfig (it embeds the server IP) | **HUMAN** (writes a secret-bearing file) | Linux or macOS: `terraform -chdir=infra output -raw kubeconfig_linux_mac`, then run that line inside `infra`. Windows: use `-raw kubeconfig_windows` (plain `output` escapes the quotes) and run the printed line in PowerShell inside `infra` |
+| 1 | Build both images (amd64) into the local Docker, without pushing. Replace `<USER>` with your Docker Hub user | **HUMAN** | `docker buildx build --platform linux/amd64 -t <USER>/storm-api:1.0 --load services/api` and the same for `storm-board` with `services/board` |
+| 1a | Fill the placeholders of step 5 now, then run the pre-deploy gate below. Stop at the first failure | read | gate table |
+| 1b | Push both images; keep repos public | **HUMAN** (`docker push`) | `docker push <USER>/storm-api:1.0` and `docker push <USER>/storm-board:1.0` |
+| 2 | Kubeconfig (it embeds the server IP) | **HUMAN** (writes a secret-bearing file) | Linux or macOS: `terraform -chdir=infra output -raw kubeconfig_linux_mac`, then run that line inside `infra`. Windows: use `-raw kubeconfig_windows` (plain `output` escapes the quotes) and run the printed line in PowerShell inside `infra`. Then `cd ..` back to the repository root |
 | 3 | Point kubectl at it | **HUMAN** (local env) | bash `export KUBECONFIG="$PWD/infra/kubeconfig.yaml"`; PowerShell `$env:KUBECONFIG = "$PWD\infra\kubeconfig.yaml"` |
 | 4 | Both nodes Ready: `storm-server` and one `agent-i-...` | read | `kubectl get nodes -o wide` (evidence E-03) |
-| 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml` and `k8s/40-board.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address |
+| 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml` and `k8s/40-board.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address. **Do not commit the filled manifests** (public repository, D-048): after the session put only the image user and bucket placeholders back (`git restore -p k8s/20-api.yaml k8s/40-board.yaml`), keeping tuned values |
 | 6 | Namespace | **HUMAN** | `kubectl apply -f k8s/00-namespace.yaml` |
 | 7 | Host key Secret (a command; never in a file). Use the commands in `k8s/secrets.md` (bash and PowerShell variants; they put the key in your clipboard or password manager) | **HUMAN** | `k8s/secrets.md`. Never print or decode the key from the cluster; to rotate it, recreate the Secret and run `kubectl -n storm rollout restart deployment/storm-board` |
 | 8 | Apply all manifests | **HUMAN** | `kubectl apply -f k8s/` |
@@ -69,6 +75,25 @@ Run from the repository root. `<ALB>` below means `terraform -chdir=infra output
 | 10 | HPA shows a percentage within 1 to 2 minutes (`<unknown>/50%` first is normal) | read | `kubectl -n storm get hpa` |
 | 11 | Ingress exists | read | `kubectl -n storm get ingress` |
 | 12 | Pods spread over both nodes (TC-K-03, evidence E-04) | read | `kubectl -n storm get pods -o wide` |
+
+### Pre-deploy gate (read only; before `kubectl apply`; T-043, PRD 19.8)
+
+Run from the repository root with the venv active. Nothing here changes AWS or the cluster.
+
+| Check | Command (bash) | PowerShell, if different | Pass |
+|---|---|---|---|
+| Manifest schema, one file at a time | `for f in k8s/*.yaml; do kubernetes-validate --strict -k 1.31.0 "$f" \|\| break; done` | `Get-ChildItem k8s\*.yaml \| ForEach-Object { kubernetes-validate --strict -k 1.31.0 $_.FullName }` | every file passes |
+| Dependency audit, API (TC-S-10) | `pip-audit -r services/api/requirements.txt` | same | no known vulnerabilities, or a logged exception |
+| Dependency audit, board (TC-S-10) | `pip-audit -r services/board/requirements.txt` | same | same |
+| Secrets (TC-S-04) | `bash scripts/check_secrets.sh` | same | `check_secrets: OK` |
+| Image architecture | `docker image inspect --format '{{.Os}}/{{.Architecture}}' <USER>/storm-api:1.0 <USER>/storm-board:1.0` | same | `linux/amd64` twice |
+| Placeholders (TC-K-01) | `grep -n "YOUR_\\|REPLACE_" k8s/*.yaml` | `Select-String -Path k8s\*.yaml -Pattern 'YOUR_','REPLACE_'` | prints nothing |
+
+Also: the budget alarm exists and a human has read the Terraform plan (section 2).
+
+### Record the k3s version (after the nodes are Ready, step 4)
+
+The bootstrap installs the `stable` channel, so the version is only known now. Read it with `kubectl version` (Server Version) and `kubectl get nodes` (VERSION column). Add a record to `decision.md` under the next free id (skill `record-decision`): the server version, the date, T-041. If its minor version is not 1.31, run the manifest check above again with `-k <that version>`.
 
 ### Curl sequence through every layer (read)
 
@@ -97,6 +122,19 @@ Expect every target `healthy`. If the board is empty or the cluster layer fails,
 1. Open `terraform -chdir=infra output -raw board_url` plus `?key=<HOST_KEY>` on the host laptop only.
 2. Scan the QR code with one phone and join.
 3. `python tools/bots.py --url <ALB> --bots 2 --rate 4 --duration 20 --tag smoke` should end with `err=0`. Bots show as `BOT-smoke-NN` (D-023).
+
+## 3B. Baseline measurements (T-051)
+
+Take these after the first real round, with the ASG pinned. Write each number into the named row of the `plan.md` Measurements table, with "How measured". Leave a row blank if it was not measured. `<API_POD>` comes from `kubectl -n storm get pods`.
+
+| Measure | Command | `plan.md` Measurements row |
+|---|---|---|
+| Health latency under load (HUMAN, `kubectl exec`). Start Run A (section 7) in another terminal first | `kubectl -n storm exec <API_POD> -- python -c "import time,urllib.request as u; a=[]; [a.append((time.perf_counter(), u.urlopen('http://127.0.0.1:8000/api/health').read(), time.perf_counter())) for i in range(200)]; d=sorted((e-s)*1000 for s,_,e in a); print('p99_ms', round(d[197],1))"` | `/api/health` p99 while threads are busy |
+| Normal tap on an idle pod. No other load; wait 15 s first | terminal 1: `python tools/bots.py --url <ALB> --bots 1 --rate 2 --duration 60 --tag idle`; terminal 2 after 20 s: `curl <ALB>/lite` and read `p95` (server time at ASGI entry, D-009; a p95, so slightly above the typical tap) | Normal tap on an idle pod |
+| Dot delay. Film phone and projector in one shot, tap once, count frames from touch to dot; repeat 5 times, take the median | phone camera in slow motion | End-to-end dot delay |
+| Board CPU with 100 SSE clients. Start the load, wait 30 s, read CPU several times, note the highest | terminal 1: `python tools/sse_load.py --url <ALB> --clients 100 --duration 120` (expect `failed=0`, about 4 frames per second); terminal 2: `kubectl -n storm top pods -l app=storm-board` | Board CPU with 100 SSE clients |
+| No per-tap log lines (TC-K-12), after a round with taps | `kubectl -n storm logs -l app=storm-api --tail=-1 \| grep -c "api/fire"` (PowerShell: `(kubectl -n storm logs -l app=storm-api --tail=-1 \| Select-String 'api/fire' \| Measure-Object).Count`); also read the log itself: only start-up and error lines | none: expect 0; note it in the T-051 evidence line |
+| First scale-up and new ready pod, from Start | `kubectl -n storm get hpa -w` and `kubectl -n storm get pods -w` with a stopwatch | Time from start to first HPA scale-up; to a new ready pod |
 
 ## 4. Pin the ASG before every tuning or demo round
 
@@ -132,6 +170,8 @@ Bots must be on screen as labeled (`BOT-<tag>-NN`) and the video caption must sa
 
 If the board shows nothing moving: `curl -N <ALB>/events`. Bursts instead of steady chunks mean the network buffers the stream: switch to the hotspot. If pods restart: `kubectl -n storm describe pod <NAME>` shows "Liveness probe failed"; lower `WORK_MS` or raise `timeoutSeconds`.
 
+The one-page sheet to print or keep open is `docs/ops/demo-day.md`.
+
 ## 6. Finale: two loops (T-061)
 
 The finale shows Pending pods (pod loop) and a new worker (machine loop).
@@ -162,7 +202,33 @@ Bot runs (read; the human starts them):
 | Run B | `--bots 5 --rate 10 --duration 150 --power` | Close game |
 | Fill seats | `--bots 3 --rate 6 --duration 150 --tag fill` | Labeled on the board |
 
-For each run record: winner, peak pods, highest battle p95, seconds from Start to the first scale-up, p95 at t = 60 s. **Change one knob at a time**, then re-run:
+### Two power-ups at once (stopping rule, TC-L-05)
+
+The host presses Start, then both commands are started at once (read; the human starts them). Together they make 5 players; two of them use the power-up at the same moment, 70 s after launch.
+
+```
+python tools/bots.py --url <ALB> --bots 3 --rate 10 --duration 150 --tag three
+python tools/double_power.py --url <ALB> --at 70
+```
+
+`double_power.py` must print `[200, 200]`, otherwise repeat the run. Expected: the cloud wins. Reset the round before the next run.
+
+### Run record (one line per run, all runs)
+
+Copy the table into the tuning evidence and fill it during each run. Blank means not measured.
+
+| # | Date, time | Run (A, B, double) | `WORK_MS` | `HEAVY_MULT` | `THRESHOLD_MS` | `BREACH_SECONDS` | HPA max | Winner | Peak pods | Highest battle p95 (ms) | Start to first scale-up (s) | p95 at 60 s (ms) | Change made before this run |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | | | | | | | | | | | | | |
+| 2 | | | | | | | | | | | | | |
+| 3 | | | | | | | | | | | | | |
+| 4 | | | | | | | | | | | | | |
+| 5 | | | | | | | | | | | | | |
+| 6 | | | | | | | | | | | | | |
+| 7 | | | | | | | | | | | | | |
+| 8 | | | | | | | | | | | | | |
+
+**Change one knob at a time**, then re-run:
 
 | Observation | One change | Command (**HUMAN**) |
 |---|---|---|
@@ -194,8 +260,20 @@ Security proofs (PRD 16.4, T-070):
 | # | Command | Expected |
 |---|---|---|
 | 1 | `kubectl -n storm exec deploy/storm-board -- python -c "import boto3; boto3.client('s3').list_objects_v2(Bucket='<BUCKET>')"` | `AccessDenied`; saving through `/host/save` works. Learner Lab: the lab profile is broad, so say so and show the Terraform policy |
-| 2 | `kubectl run probe -n storm --rm -it --image=redis:7-alpine --restart=Never -- sh -c "timeout 5 redis-cli -h redis ping \|\| echo BLOCKED"`, then the same from an API pod | `BLOCKED`, then `True`. Deleting the policy and re-probing gives `PONG`; re-apply `k8s/60-networkpolicy.yaml` afterwards |
+| 2 | `kubectl run probe -n storm --rm -it --image=redis:7-alpine --restart=Never -- sh -c "timeout 5 redis-cli -h redis ping \|\| echo BLOCKED"`, then from an API pod (it has no `redis-cli`): `kubectl -n storm exec deploy/storm-api -- python -c "import redis; print(redis.Redis('redis', socket_timeout=5).ping())"` | `BLOCKED`, then `True`. Deleting the policy and re-probing gives `PONG`; re-apply `k8s/60-networkpolicy.yaml` afterwards |
 | 3 | `curl -X POST "<ALB>/host/start?key=wrong"` | `403` |
+
+Supporting checks (T-071). `<SG_NODES>` is found by the first command; save outputs under the test id.
+
+| Test | Command | Who | Expected | Evidence |
+|---|---|---|---|---|
+| TC-S-04 secrets in Git | `git ls-files` then `bash scripts/check_secrets.sh` | read | no `.pem`, state, tfvars or kubeconfig listed; `check_secrets: OK` | E-17 (with the test run) |
+| TC-S-05 admin ports | `aws ec2 describe-security-groups --filters "Name=group-name,Values=<PROJECT_NAME>-nodes-sg" --query "SecurityGroups[].IpPermissions"` | read | 22 and 6443 only from your `/32`; 80 only from the ALB group; self rule | E-15 (E-16: screenshot of the IAM policy in `infra/main.tf`) |
+| TC-S-06 container hardening | `kubectl -n storm get pods -o yaml`, then `kubectl -n storm exec deploy/storm-api -- python -c "import os; print(os.getuid(), os.path.exists('/var/run/secrets/kubernetes.io/serviceaccount/token'))"` | read, then HUMAN | `runAsUser` 10001 (API and board), `readOnlyRootFilesystem: true`, capabilities drop `ALL`; prints `10001 False` | no E id; keep as TC-S-06 |
+| TC-S-07 IMDSv2 | on the node (`ssh_server` output): `curl -s -o /dev/null -w "%{http_code}\n" http://169.254.169.254/latest/meta-data/` | HUMAN | `401` | no E id; TC-S-07 |
+| TC-S-08 public access block | `aws s3api get-public-access-block --bucket <BUCKET>` | read | all four flags `true` | no E id; TC-S-08 |
+| TC-S-09 stored data | `kubectl -n storm exec deploy/redis -- redis-cli --scan --pattern "storm:*"`, then `... redis-cli hvals storm:players` (prints player names) | HUMAN | only the keys and fields of PRD chapter 8; no personal data beyond the display name | no E id; TC-S-09 |
+| TC-S-10 dependency audit | the two `pip-audit` lines of the pre-deploy gate (section 3) | read | no known vulnerabilities, or a logged exception | E-17 |
 
 Known risk to say aloud: the k3s join token sits in user data and pods can read it through the instance metadata service (hop limit 2). Recorded as T12 and S-07; not fixed.
 

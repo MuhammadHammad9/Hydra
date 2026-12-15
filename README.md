@@ -4,7 +4,19 @@ A crowd-powered autoscaling game on AWS for the course CE408L Cloud Computing La
 
 The GitHub repository is called Hydra, which is one of the display-name candidates in open question Q-05. The product name shown to players is the `GAME_TITLE` setting (default `Tap Storm`).
 
-**Status:** planning is finished and no application code exists yet. The next step is task T-001 in `plan.md`.
+**Status (2026-12-16):** the application, pages, bots, Terraform and manifests are written and the local checks pass. Nothing has been applied to AWS or deployed to a cluster yet. Task state is in `plan.md`.
+
+## What is verified and what is not
+
+| Level | What | State |
+|---|---|---|
+| Unit and component tests (fakeredis, moto) | API, rules engine, board service, host actions, S3 save, bots, results graph, static checks of pages and manifests | 150 tests passed on the laptop on 2026-12-16 |
+| Local Docker Compose | Stack starts from PowerShell; one round with 5 bots at 8 taps per second, API containers capped at 0.5 CPU | Recorded in `plan.md` T-037. Still open: a real phone and a run from Git Bash |
+| Terraform | `fmt`, `validate`, and a read-only `plan` (27 to add, us-east-1) | Never applied |
+| Kubernetes manifests | `kubernetes-validate --strict` against 1.31.0 | Never applied to a cluster |
+| AWS behaviour | Scaling, timings, ALB and SSE, S3 save with the instance role, security proofs, rehearsals, cost | **Never run.** Not measured |
+
+The capacity model is an estimate. Numbers tagged [M] in the PRD are modelled and must be replaced by measurements (see the Measurements table in `plan.md`). PRD section 20.3 has the full list.
 
 ## Where things are
 
@@ -13,14 +25,16 @@ The GitHub repository is called Hydra, which is one of the display-name candidat
 | `plan.md` | The build plan: ten milestones (M0 to M9), 43 tasks with owners, hours, requirement ids and acceptance checks; measurements, rehearsal log, evidence tracker, handover notes |
 | `docs/features.md` | Feature register: every feature with its requirement ids, the task that builds it and the test that proves it |
 | `docs/plan-traceability.md` | Generated table: each requirement, test, goal, risk and evidence item and the tasks that cite it |
-| `decision.md` | Binding decisions D-001 to D-043 and the place for new ones |
+| `decision.md` | Binding decisions D-001 to D-049 and the place for new ones |
 | `AGENTS.md`, `CLAUDE.md` | Instructions for Claude Code and other coding agents (`CLAUDE.md` imports the others) |
 | `skills.md` | Human index of `.claude/skills`, `.claude/agents` and `.claude/rules` (Claude Code does not load this file) |
 | `docs/prd/` | The product requirements document, one Markdown file per chapter, plus the PDF |
-| `infra/`, `k8s/` | Reference Terraform and Kubernetes manifests from the PRD appendices: parsed and schema-checked, never applied |
+| `infra/`, `k8s/` | Terraform and Kubernetes manifests, started from the PRD appendices |
 | `scripts/` | `verify.sh` (all local checks), `check_secrets.sh`, `check_plan_coverage.py` |
-| `tools/` | `capacity_model.py` now; `bots.py` and `results_graph.py` arrive in T-036 |
-| `services/`, `dev/` | Created by the tasks in M1 and M3 (`storm-api`, `storm-board`, `nginx.conf`) |
+| `services/`, `dev/` | `storm-api`, `storm-board` with both pages, and the local `nginx.conf` |
+| `tools/` | `bots.py` (labeled bots), `results_graph.py`, `double_power.py`, `sse_load.py`, `capacity_model.py` |
+| `docs/ops/` | `runbook.md` (operator commands for apply, deploy, demo and destroy) and `demo-day.md` |
+| `docs/viva.md`, `docs/video-script.md`, `docs/report/outline.md`, `docs/evidence.md` | Viva crib, video script, report outline, evidence index and hand-in checklist |
 
 ## Start on Windows
 
@@ -41,8 +55,4 @@ The project folder contains a space, so quote every path.
 - Claude Code asks before `terraform apply`, `terraform destroy`, `kubectl apply`, `docker push`, `git push` and any `aws` command. Read the command before you say yes.
 - Never give Claude Code your AWS keys. You run the AWS commands and paste results with secrets removed.
 - The stack costs money only while it exists (about $0.14 per hour with one worker, an estimate). Every AWS session ends with `terraform destroy` and the empty-list checks.
-- Keep the repository private until grading is finished (Q-06).
-
-## What is verified and what is not
-
-The Terraform was parsed, not planned. The manifests were schema-validated, not applied. The capacity model is an estimate. Treat the first `terraform plan` (T-024) and the first deploy (T-041) as the real tests. Numbers tagged [M] in the PRD are modelled and must be replaced by measurements (see the Measurements table in `plan.md`). PRD section 20.3 has the full list.
+- The repository is **public** (D-048). Never commit AWS keys, the host key, `*.pem`, Terraform state or tfvars, or a kubeconfig. Account ids, bucket names and IP addresses stay out of tracked files and published screenshots.
