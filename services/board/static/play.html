@@ -6,77 +6,110 @@
 <meta name="color-scheme" content="dark">
 <title>Tap Storm</title>
 <style>
-:root{--bg:#0b1020;--surface:#141b33;--surface-2:#0f1630;--line:#2a3556;--text:#e8ecf5;--muted:#8fa0c6;
---blue:#4dabff;--red:#ff4d4d;--green:#4dff88;--yellow:#ffd24d;--purple:#c84dff;--mine:#4dabff;
---mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+/* Tap Storm phone. One world: dark operator console, hazard-orange as the only accent.
+   Amber is status only (warm-up, power-up). The player's own colour rides on the fire bezel. */
+:root{--bg:#0b0c0e;--panel:#131417;--panel-2:#0f1012;--line:#2b2d33;--text:#ecebe6;--muted:#a4a49d;
+--acc:#ff4a1c;--on-acc:#140300;--amber:#ffc233;--on-amber:#1f1500;--bone:#ecebe6;--on-bone:#0b0c0e;--mine:#ff4a1c;
+--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+--display:"Arial Black","Helvetica Neue",Impact,Arial,sans-serif;
+--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text);
 font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-body{min-height:100vh;min-height:100dvh;padding:12px 16px calc(16px + env(safe-area-inset-bottom));
-max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-h1{margin:0;font-size:28px;font-weight:800;letter-spacing:.02em}
-.sub{color:var(--muted);margin:0}
-.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+body{min-height:100vh;min-height:100dvh;padding:14px 16px calc(18px + env(safe-area-inset-bottom));
+max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px;
+background:radial-gradient(120% 60% at 50% -10%,#1a1410 0,transparent 60%),var(--bg)}
+h1{margin:0;font:900 clamp(52px,17vw,84px)/.86 var(--display);letter-spacing:-.05em;text-transform:uppercase;text-wrap:balance}
+.sub{color:var(--muted);margin:0;text-wrap:pretty}
+.label{font:600 12px/1.2 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.panel{background:var(--panel);border:1px solid var(--line);padding:14px 16px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.chip{display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;
-letter-spacing:.04em;background:var(--line);color:var(--text)}
-.chip.warmup{background:var(--yellow);color:#241c00}
-.chip.battle{background:var(--red);color:#1a0505}
-.chip.over{background:var(--green);color:#002b10}
-.me{display:flex;align-items:center;gap:8px;font-weight:700;max-width:55%}
+.chip{display:inline-block;padding:5px 10px;font:700 12px/1 var(--mono);letter-spacing:.12em;
+background:transparent;color:var(--text);border:1px solid var(--text)}
+.chip.lobby::before{content:"[ ";opacity:.6}.chip.lobby::after{content:" ]";opacity:.6}
+.chip.warmup{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+.chip.battle{background:var(--acc);border-color:var(--acc);color:var(--on-acc);animation:blink 1.4s steps(2,jump-none) infinite}
+.chip.over{background:var(--bone);border-color:var(--bone);color:var(--on-bone)}
+@keyframes blink{50%{opacity:.78}}
+.me{display:flex;align-items:center;gap:8px;font:700 14px var(--mono);letter-spacing:.04em;max-width:58%;text-transform:uppercase}
 .me span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;background:var(--mine)}
-input[type=text]{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);
-background:var(--surface-2);color:var(--text);font-size:18px;padding:0 16px}
-input:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.btn{width:100%;min-height:56px;border:0;border-radius:12px;background:var(--blue);color:#001a33;
-font-size:18px;font-weight:800;cursor:pointer}
-.btn[disabled]{opacity:.5;cursor:default}
-.btn.secondary{background:var(--surface);color:var(--text);border:1px solid var(--line)}
-.err{color:#ff8a8a;min-height:1.4em;margin:0}
-.banner{position:sticky;top:0;z-index:5;background:var(--red);color:#1a0505;font-weight:800;
-text-align:center;padding:10px;border-radius:12px}
-.dots{display:flex;gap:6px;flex-wrap:wrap}
-.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s ease-out}
-.timer{font-family:var(--mono);font-size:16px}
-.stage{display:flex;justify-content:center;padding:8px 0}
-#fire{position:relative;width:min(70vw,300px,36vh);height:min(70vw,300px,36vh);min-width:150px;min-height:150px;
-border-radius:50%;border:0;background:var(--mine);color:#001a33;font-size:22px;font-weight:800;
-line-height:1.15;touch-action:none;user-select:none;-webkit-user-select:none;
--webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:pointer;
-transition:transform .15s ease-out,box-shadow .15s ease-out}
-#fire[disabled]{background:#3a4468;color:#c7d0ea;cursor:default}
-#fire.holding{transform:scale(.96)}
-#fire.holding::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:4px solid var(--text);
-opacity:.7;animation:pulse .6s ease-out infinite}
-#fire.power{box-shadow:0 0 0 6px var(--purple),0 0 36px 10px var(--purple)}
-@keyframes pulse{from{transform:scale(.96);opacity:.8}to{transform:scale(1.08);opacity:0}}
-#power{background:var(--purple);color:#1d0033}
-#power[disabled]{background:var(--surface);color:var(--muted);border:1px solid var(--line);opacity:1}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.tile b{display:block;font-size:28px;font-weight:800;font-family:var(--mono)}
-.verdict{font-size:28px;font-weight:800;text-align:center;padding:16px;border-radius:12px}
-.verdict.players{background:var(--green);color:#002b10}
-.verdict.cloud{background:var(--blue);color:#001a33}
-.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.lb li{display:flex;align-items:center;gap:8px}
+.dot{display:inline-block;width:12px;height:12px;flex:none;background:var(--mine)}
+input[type=text]{width:100%;height:56px;border:1px solid var(--line);border-bottom:2px solid var(--text);
+background:var(--panel-2);color:var(--text);font:600 20px var(--mono);padding:0 14px;border-radius:0;
+transition:border-color .15s,background .15s}
+input[type=text]:focus{border-bottom-color:var(--acc);background:#16120f;outline:0}
+input::placeholder{color:#6f6f69}
+button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.btn{width:100%;min-height:58px;border:0;border-radius:0;background:var(--acc);color:var(--on-acc);
+font:900 18px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;position:relative;
+transition:transform .09s var(--ease),filter .15s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn:active:not([disabled]){transform:translateY(2px) scale(.985);filter:brightness(.92)}
+.btn[disabled]{background:var(--panel);color:#7d7d77;border:1px solid var(--line);cursor:default}
+.err{color:#ff9d80;min-height:1.4em;margin:0;font:600 14px var(--mono)}
+.err:not(:empty)::before{content:"! "}
+.banner{position:sticky;top:0;z-index:5;background:var(--acc);color:var(--on-acc);font:800 14px var(--mono);
+letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:11px;animation:drop .3s var(--ease)}
+@keyframes drop{from{transform:translateY(-100%);opacity:0}}
+.screen{animation:enter .34s var(--ease) both}
+.screen>*{animation:enter .4s var(--ease) both}
+.screen>*:nth-child(2){animation-delay:.04s}.screen>*:nth-child(3){animation-delay:.08s}
+.screen>*:nth-child(4){animation-delay:.12s}.screen>*:nth-child(5){animation-delay:.16s}
+.screen>*:nth-child(6){animation-delay:.2s}
+@keyframes enter{from{opacity:0;transform:translateY(10px)}}
+/* breach meter: 20 one-second cells */
+.bar{height:14px;background:var(--panel-2);border:1px solid var(--line);position:relative;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .35s var(--ease)}
+.bar::after{content:"";position:absolute;inset:0;pointer-events:none;
+background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),var(--bg) calc(5% - 1px) 5%)}
+.timer{font:700 40px/1 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stage{display:flex;justify-content:center;padding:10px 0 6px}
+/* the fire key: bezel in the player's colour, face in hazard orange */
+#fire{position:relative;width:min(72vw,300px,38vh);height:min(72vw,300px,38vh);min-width:156px;min-height:156px;
+border-radius:50%;border:0;color:var(--on-acc);font:900 22px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase;
+background:radial-gradient(circle at 50% 38%,#ff6a3d 0,var(--acc) 55%,#d93a10 100%);
+box-shadow:0 0 0 7px var(--bg),0 0 0 11px var(--mine),0 18px 40px -14px rgba(255,74,28,.55),inset 0 -8px 18px rgba(0,0,0,.28),inset 0 6px 10px rgba(255,255,255,.18);
+touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:pointer;
+transition:transform .4s var(--spring),box-shadow .2s,filter .2s}
+#fire:active,#fire.holding{transform:scale(.94);transition:transform .06s var(--ease)}
+#fire[disabled]{background:#1b1c20;color:#8a8a84;box-shadow:0 0 0 7px var(--bg),0 0 0 9px var(--line);cursor:default;transform:none}
+#fire.holding::before,#fire.holding::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid var(--mine);
+opacity:0;animation:ring .7s var(--ease) infinite;pointer-events:none}
+#fire.holding::after{animation-delay:.35s}
+@keyframes ring{from{transform:scale(.92);opacity:.85}to{transform:scale(1.22);opacity:0}}
+#fire.power{background:radial-gradient(circle at 50% 38%,#ffe08a 0,var(--amber) 60%,#e0a010 100%);color:var(--on-amber);
+box-shadow:0 0 0 7px var(--bg),0 0 0 11px var(--amber),0 0 46px 6px rgba(255,194,51,.45),inset 0 -8px 18px rgba(0,0,0,.2)}
+#power{background:var(--amber);color:var(--on-amber)}
+#power[disabled]{background:var(--panel);color:#7d7d77;border:1px solid var(--line)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+.tile{background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.tile b{font:700 32px/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.tile b.pop{animation:pop .22s var(--ease)}
+@keyframes pop{40%{transform:scale(1.12);color:var(--acc)}}
+.verdict{font:900 clamp(40px,13vw,64px)/.9 var(--display);letter-spacing:-.04em;text-transform:uppercase;padding:22px 16px;text-wrap:balance}
+.verdict.players{background:var(--acc);color:var(--on-acc)}
+.verdict.cloud{background:var(--bone);color:var(--on-bone)}
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
+.lb li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-family:var(--mono)}
+.lb li:first-child{border-top:0}
 .lb .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lb .sc{font-family:var(--mono)}
-.lb li.you{font-weight:800}
-.foot{color:var(--muted);text-align:center;margin:0}
-.notice{font-size:12px;color:var(--muted);margin:0}
-/* landscape phone: button on the left, stats on the right (11.9) */
+.lb .sc{font-variant-numeric:tabular-nums;font-weight:700}
+.lb li.you{color:var(--acc);font-weight:800}
+.foot{color:var(--muted);margin:0;font:600 12px/1.5 var(--mono);letter-spacing:.04em}
+.notice{font:600 12px/1.5 var(--mono);color:var(--muted);margin:0;letter-spacing:.03em}
+.crosshair{position:relative;padding-left:18px}
+.crosshair::before{content:"+";position:absolute;left:0;top:-2px;color:var(--acc);font:700 18px var(--mono)}
+.pulse-dot{display:inline-block;width:8px;height:8px;background:var(--acc);margin-right:8px;animation:blink 1s steps(2,jump-none) infinite}
+/* landscape phone: key on the left, readouts on the right (11.9) */
 @media (orientation:landscape) and (max-height:500px){
 body{max-width:none;padding-top:6px;gap:6px}
-#p3{display:grid!important;grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:6px;align-content:start}
-#p3 .stage{grid-column:1;grid-row:1/span 4;padding:0;align-items:center}
+#p3{display:grid!important;grid-template-columns:auto minmax(0,1fr);column-gap:20px;row-gap:6px;align-content:start}
+#p3 .stage{grid-column:1;grid-row:1/span 4;padding:0 6px;align-items:center}
 #p3>:not(.stage){grid-column:2}
-#fire{width:min(70vh,300px);height:min(70vh,300px);min-width:150px;min-height:150px}
-.tile b{font-size:22px}
+#fire{width:min(66vh,300px);height:min(66vh,300px);min-width:150px;min-height:150px}
+.tile b{font-size:24px}.timer{font-size:28px}
 }
+@media (max-height:640px) and (orientation:portrait){body{padding-top:10px;gap:10px}#p3{gap:10px!important}.stage{padding:4px 0 2px}.timer{font-size:30px}.tile{padding:8px 12px}.tile b{font-size:26px}.btn{min-height:52px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -84,13 +117,14 @@ body{max-width:none;padding-top:6px;gap:6px}
 <div id="offline" class="banner" role="alert" hidden>Connection lost, retrying...</div>
 
 <!-- P1 Join -->
-<section id="p1" class="screen" hidden>
+<section id="p1" class="screen" hidden style="display:flex;flex-direction:column;gap:16px">
+  <span class="label">[ Crowd vs cloud ]</span>
   <h1 id="title">TAP STORM</h1>
-  <p class="sub">You and your friends vs the cloud</p>
-  <form id="joinForm" class="card" autocomplete="off" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
-    <label class="label" for="name">Your name</label>
+  <p class="sub">You and your friends vs the cloud. Hold the key, slow the servers down.</p>
+  <form id="joinForm" class="panel" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
+    <label class="label crosshair" for="name">Your name</label>
     <input id="name" type="text" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="go" placeholder="Name">
-    <span class="label" style="text-transform:none">Letters, numbers, space, - and _ (max 16)</span>
+    <span class="label" style="text-transform:none;letter-spacing:.04em">Letters, numbers, space, - and _ (max 16)</span>
     <button id="joinBtn" class="btn" type="submit">Join the fight</button>
     <p id="joinErr" class="err" role="alert"></p>
   </form>
@@ -104,48 +138,48 @@ body{max-width:none;padding-top:6px;gap:6px}
 </header>
 
 <!-- P2 Waiting room -->
-<section id="p2" class="screen" hidden style="display:flex;flex-direction:column;gap:12px">
-  <div class="card">
-    <p style="margin:0;font-size:18px;font-weight:700">Waiting for the host to start the round</p>
-    <p id="count" class="sub"></p>
+<section id="p2" class="screen" hidden style="display:flex;flex-direction:column;gap:14px">
+  <div class="panel">
+    <p style="margin:0;font:900 26px/1 var(--display);letter-spacing:-.03em;text-transform:uppercase"><span class="pulse-dot"></span>Waiting for the host to start the round</p>
+    <p id="count" class="label" style="margin-top:12px"></p>
   </div>
-  <div class="card">
-    <span class="label">How to win</span>
-    <p style="margin:4px 0 0">Keep the cloud slow for 20 s. Use your power-up once. Stagger it!</p>
+  <div class="panel">
+    <span class="label crosshair">How to win</span>
+    <p style="margin:8px 0 0">Keep the cloud slow for 20 s. Use your power-up once. Stagger it!</p>
   </div>
   <button class="btn" disabled>FIRE (practice) disabled</button>
 </section>
 
 <!-- P3 Play -->
-<section id="p3" class="screen" hidden style="display:flex;flex-direction:column;gap:12px">
+<section id="p3" class="screen" hidden style="display:flex;flex-direction:column;gap:14px">
   <div class="row"><span class="label">Time left</span><span id="timer" class="timer">0:00</span></div>
   <div>
     <div class="bar" role="img" aria-label="Breach progress"><i id="breachFill"></i></div>
-    <div id="breachText" class="sub" style="font-size:14px">Breach 0 / 20 s</div>
+    <div id="breachText" class="label" style="margin-top:6px;text-transform:none;letter-spacing:.04em">Breach 0 / 20 s</div>
   </div>
   <div class="stage"><button id="fire" type="button" disabled>WAIT</button></div>
   <button id="power" class="btn" type="button" disabled>POWER-UP x5 (1 left)</button>
   <div class="tiles">
-    <div class="card tile"><span class="label">Your score</span><b id="score">0</b></div>
-    <div class="card tile"><span class="label">Cloud p95</span><b id="p95">-</b></div>
+    <div class="tile"><span class="label">Your score</span><b id="score">0</b></div>
+    <div class="tile"><span class="label">Cloud p95</span><b id="p95">-</b></div>
   </div>
 </section>
 
 <!-- P4 Result -->
-<section id="p4" class="screen" hidden style="display:flex;flex-direction:column;gap:12px">
+<section id="p4" class="screen" hidden style="display:flex;flex-direction:column;gap:14px">
   <div id="verdict" class="verdict"></div>
-  <p id="why" class="sub" style="text-align:center;margin:0"></p>
-  <div class="card" id="summary">
-    <span class="label">Leaderboard</span>
+  <p id="why" class="sub" style="margin:0"></p>
+  <div class="panel" id="summary">
+    <span class="label crosshair">Leaderboard</span>
     <ol id="lb" class="lb" style="margin-top:8px"></ol>
   </div>
   <p class="foot">Next round starts when the host presses Start. Stay on this screen.</p>
 </section>
 
 <!-- P5 Removed -->
-<section id="p5" class="screen" hidden style="display:flex;flex-direction:column;gap:12px">
-  <div class="card">
-    <p style="margin:0;font-size:18px;font-weight:700">You were removed. The host reset the players.</p>
+<section id="p5" class="screen" hidden style="display:flex;flex-direction:column;gap:14px">
+  <div class="panel">
+    <p style="margin:0;font:900 24px/1.05 var(--display);letter-spacing:-.03em;text-transform:uppercase">You were removed. The host reset the players.</p>
   </div>
   <button id="rejoin" class="btn" type="button">Join again</button>
 </section>
@@ -179,9 +213,10 @@ body{max-width:none;padding-top:6px;gap:6px}
   }
 
   // ---- screens ------------------------------------------------------------------------------
-  var SCREENS = ["p1", "p2", "p3", "p4", "p5"];
+  var SCREENS = ["p1", "p2", "p3", "p4", "p5"], shown = null;
   function show(id) {
     SCREENS.forEach(function (s) { $(s).hidden = s !== id; });
+    if (id !== shown) { shown = id; var el = $(id); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
     $("head").hidden = id === "p1" || id === "p5";
   }
   function phase() { return lite ? lite.phase : "lobby"; }
@@ -221,7 +256,7 @@ body{max-width:none;padding-top:6px;gap:6px}
     $("breachText").textContent = "Breach " + secs + " / 20 s" + (p95 != null ? "  p95 " + p95 + " ms" : "") +
       (phase() === "warmup" ? " (not counted yet)" : "");
     $("p95").textContent = p95 != null ? p95 + " ms" : "-";
-    $("score").textContent = score;
+    setScore();
     renderTimer();
   }
 
@@ -232,6 +267,13 @@ body{max-width:none;padding-top:6px;gap:6px}
     else { b.disabled = !active() || offline; b.textContent = "POWER-UP x" + HEAVY_MULT + " (1 left)"; }
   }
 
+  var shownScore = -1;
+  function setScore() {
+    if (score === shownScore) return;
+    shownScore = score;
+    var b = $("score"); b.textContent = score;
+    if (!reduced) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+  }
   function fmt(sec) {
     sec = Math.max(0, Math.round(sec));
     return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
@@ -356,7 +398,7 @@ body{max-width:none;padding-top:6px;gap:6px}
         netOk();
         if (r.status === 200) {
           lastRtt = performance.now() - t0;
-          return r.json().then(function (j) { score += j.heavy ? HEAVY_MULT : 1; $("score").textContent = score; });
+          return r.json().then(function (j) { score += j.heavy ? HEAVY_MULT : 1; setScore(); });
         }
         if (r.status === 403) kicked();
         // 429: ignore, the server limit simply holds
