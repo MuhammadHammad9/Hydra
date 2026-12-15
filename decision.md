@@ -55,6 +55,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-047 | fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6 | Decided |
 | D-048 | The repository Hydra is public from 2026-12-15 (supersedes the Q-06 default) | Decided |
 | D-049 | Region is us-east-1; AWS access is an IAM user, pip is removed from images | Decided |
+| D-050 | Nodes are t3.small | Decided |
 
 ## The rules
 
@@ -176,3 +177,11 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** `terraform.tfvars` must say `us-east-1`; `AWS_REGION` and `COST_PER_HOUR` in the manifests must match it (T-041). The IAM user holds AdministratorAccess for the project; narrow or delete it at teardown (T-092). No account id is stored in tracked files.
 - **Status.** Decided.
 - **Date and task.** 2026-12-15, T-002, T-013, T-038.
+
+### D-050 Nodes are t3.small
+- **Decision.** `instance_type` defaults to `t3.small` for the server and the workers.
+- **Alternatives considered.** `t3.medium` (PRD): the account's Free plan refuses it. `c7i-flex.large`: same size as planned, about four times the price of `t3.small`. `t3.micro`: 1 GiB is too little for a k3s server.
+- **Why.** The human asked for the minimum cost.
+- **Consequence and trade-off.** Half the memory of the plan (2 GiB). CPU count is unchanged, so the game's two scaling loops keep their shape, but memory headroom and burst credits are smaller; if nodes run out of memory or throttle during tuning, move to `c7i-flex.large` with a new record. PRD cost figures no longer apply; `COST_PER_HOUR` must be measured.
+- **Status.** Decided.
+- **Date and task.** 2026-12-16, T-022.
