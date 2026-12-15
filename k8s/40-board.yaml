@@ -86,8 +86,8 @@ spec:
               value: storm
             - name: RESULTS_BUCKET              # <-- paste: terraform output -raw results_bucket
               value: "REPLACE_WITH_RESULTS_BUCKET"
-            - name: AWS_REGION                  # <-- same region as terraform.tfvars (D-044: ap-south-1)
-              value: "ap-south-1"
+            - name: AWS_REGION                  # <-- same region as terraform.tfvars (D-049: us-east-1)
+              value: "us-east-1"
             - name: PUBLIC_URL                  # optional: http://<alb_dns_name>/play for the QR code; empty = use the Host header
               value: ""
             - name: GAME_TITLE

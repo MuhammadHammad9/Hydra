@@ -236,7 +236,7 @@ class Board:
         return snap
 
     def _pods_and_nodes(self, now, pod_rps):
-        if self.s.k8s_mode:
+        if self.s.k8s_mode and (self.cluster["pods"] or not self.k8s_error):
             pods = [{**p, "rps": pod_rps.get(p["name"], 0)} for p in self.cluster["pods"]]
             return pods, self.cluster["nodes"]
         seen = self.pod_seen
@@ -390,8 +390,13 @@ async def consume_events(b: Board):
 async def poll_cluster(b: Board):
     while b.s.k8s_mode:
         try:
-            b.cluster = await asyncio.to_thread(b.cluster_reader, b.s)
-            b.k8s_error = None
+            data = await asyncio.to_thread(b.cluster_reader, b.s)
+            error = data.pop("hpa_error", None)
+            if error:
+                data["hpa"] = b.cluster.get("hpa")  # keep the last good HPA line
+                if b.k8s_error != error:
+                    logger.error("kubernetes read failed: %s", error)
+            b.cluster, b.k8s_error = data, error
         except Exception as exc:
             b.k8s_error = f"{type(exc).__name__}: {exc}"[:200]
             logger.error("kubernetes read failed: %s", type(exc).__name__)

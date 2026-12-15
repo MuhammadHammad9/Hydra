@@ -145,7 +145,7 @@ body{max-width:none;padding-top:6px;gap:6px}
   </div>
   <div class="panel">
     <span class="label crosshair">How to win</span>
-    <p style="margin:8px 0 0">Keep the cloud slow for 20 s. Use your power-up once. Stagger it!</p>
+    <p style="margin:8px 0 0">Keep the cloud slow for <span class="bsecs">20</span> s. Use your power-up once. Stagger it!</p>
   </div>
   <button class="btn" disabled>FIRE (practice) disabled</button>
 </section>
@@ -157,7 +157,7 @@ body{max-width:none;padding-top:6px;gap:6px}
     <div class="bar" role="img" aria-label="Breach progress"><i id="breachFill"></i></div>
     <div id="breachText" class="label" style="margin-top:6px;text-transform:none;letter-spacing:.04em">Breach 0 / 20 s</div>
   </div>
-  <div class="stage"><button id="fire" type="button" disabled>WAIT</button></div>
+  <div class="stage"><button id="fire" type="button" aria-label="Hold to fire" aria-pressed="false" disabled>WAIT</button></div>
   <button id="power" class="btn" type="button" disabled>POWER-UP x5 (1 left)</button>
   <div class="tiles">
     <div class="tile"><span class="label">Your score</span><b id="score">0</b></div>
@@ -187,14 +187,15 @@ body{max-width:none;padding-top:6px;gap:6px}
 <script>
 "use strict";
 (function () {
-  var KEY = "tapstorm.player", NAME_KEY = "tapstorm.name";
+  var KEY = "tapstorm.player", NAME_KEY = "tapstorm.name", SCORE_KEY = "tapstorm.score";
   var FIRE_EVERY_MS = 100, MAX_IN_FLIGHT = 3, POLL_MS = 2000, OFFLINE_AFTER_MS = 10000;
+  var breachSecs = 20; // replaced by /info (BREACH_SECONDS)
   var HEAVY_MULT = 5; // D-021: a power-up tap scores +5
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var player = null, lite = null, round = null, powerUsedRound = null;
-  var powerUntil = 0, score = 0, scoreRound = null;
+  var powerUntil = 0, score = 0;
   var inFlight = 0, lastRtt = null, holding = false, fireTimer = null;
   var failSince = 0, failCount = 0, offline = false;
   var wakeLock = null, overSince = 0, fetchedLeaders = false, leaders = null;
@@ -210,6 +211,16 @@ body{max-width:none;padding-top:6px;gap:6px}
       if (p && p.id && p.name) return p;
     } catch (e) {}
     return null;
+  }
+
+  // The score is counted here (D-046), so keep it with its player and round across a reload.
+  function saveScore() { if (player) store(SCORE_KEY, JSON.stringify({ id: player.id, round: round, score: score })); }
+  function addTap(heavy) { score += heavy ? HEAVY_MULT : 1; saveScore(); setScore(); }
+  function loadScore() {
+    try {
+      var s = JSON.parse(load(SCORE_KEY));
+      if (s && player && s.id === player.id && typeof s.score === "number") { score = s.score; round = s.round; }
+    } catch (e) {}
   }
 
   // ---- screens ------------------------------------------------------------------------------
@@ -250,10 +261,10 @@ body{max-width:none;padding-top:6px;gap:6px}
     if (!canFire) stopFiring();
     renderPower();
     var breach = lite && lite.breach ? lite.breach : 0;
-    var secs = Math.round(breach * 20);
+    var secs = Math.round(breach * breachSecs);
     $("breachFill").style.width = Math.min(100, breach * 100) + "%";
     var p95 = lite && lite.p95 != null ? lite.p95 : null;
-    $("breachText").textContent = "Breach " + secs + " / 20 s" + (p95 != null ? "  p95 " + p95 + " ms" : "") +
+    $("breachText").textContent = "Breach " + secs + " / " + breachSecs + " s" + (p95 != null ? "  p95 " + p95 + " ms" : "") +
       (phase() === "warmup" ? " (not counted yet)" : "");
     $("p95").textContent = p95 != null ? p95 + " ms" : "-";
     setScore();
@@ -288,7 +299,7 @@ body{max-width:none;padding-top:6px;gap:6px}
     v.textContent = winner === "players" ? "PLAYERS WIN" : "CLOUD WINS";
     v.className = "verdict " + (winner === "players" ? "players" : "cloud");
     $("why").textContent = winner === "players"
-      ? "The cloud stayed slow for 20 s in a row."
+      ? "The cloud stayed slow for " + breachSecs + " s in a row."
       : "The cloud recovered before the time ran out.";
     if (!fetchedLeaders) { fetchedLeaders = true; fetchLeaders(); }
     var ol = $("lb");
@@ -323,11 +334,25 @@ body{max-width:none;padding-top:6px;gap:6px}
   }
 
   // ---- network health -------------------------------------------------------------------------
-  function netOk() { failCount = 0; failSince = 0; if (offline) { offline = false; render(); } }
+  // Two failure streaks: the board (/lite) and the API (5xx on fire). A healthy /lite must not
+  // hide a dead API, so only a good API answer clears the API streak.
+  var apiFails = 0, apiSince = 0, apiLast = 0, apiDown = false, boardDown = false;
+  function setOffline() { var v = boardDown || apiDown; if (v !== offline) { offline = v; render(); } }
+  function apiOk() { apiFails = 0; apiSince = 0; apiDown = false; setOffline(); }
+  function apiFail() {
+    // only failures close together count as one outage, not two taps a minute apart
+    if (!apiDown && Date.now() - apiLast > 6000) { apiFails = 0; apiSince = 0; }
+    apiLast = Date.now();
+    apiFails++;
+    if (!apiSince) apiSince = Date.now();
+    if (apiFails >= 3 && Date.now() - apiSince >= OFFLINE_AFTER_MS) apiDown = true;
+    setOffline();
+  }
+  function netOk() { failCount = 0; failSince = 0; boardDown = false; setOffline(); }
   function netFail() {
     failCount++;
     if (!failSince) failSince = Date.now();
-    if (failCount >= 3 && Date.now() - failSince >= OFFLINE_AFTER_MS && !offline) { offline = true; render(); }
+    if (failCount >= 3 && Date.now() - failSince >= OFFLINE_AFTER_MS) { boardDown = true; setOffline(); }
   }
 
   // ---- join -------------------------------------------------------------------------------------
@@ -356,29 +381,45 @@ body{max-width:none;padding-top:6px;gap:6px}
   $("rejoin").addEventListener("click", function () { removed = false; render(); $("name").focus(); });
 
   function kicked() {
-    stopFiring(); store(KEY, null); player = null; removed = true; render();
+    stopFiring(); store(KEY, null); store(SCORE_KEY, null); player = null; removed = true; render();
   }
 
   // ---- polling /lite ------------------------------------------------------------------------------
   var pollTimer = null;
   function poll() {
+    // Firing is disabled while offline, so send one trial tap per poll. /api/health would not do:
+    // it answers 200 while Redis is down and every tap fails.
+    if (apiDown && player) probeApi();
     fetch("/lite", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       netOk();
       var wasOver = phase() === "over";
       lite = j;
       if (j.round !== round) {
-        round = j.round; score = 0; powerUntil = 0;
+        round = j.round; score = 0; powerUntil = 0; saveScore();
         if (powerUsedRound !== round) { /* a new round id re-enables the power-up */ }
       }
       if (j.phase === "over" && !wasOver) { overSince = Date.now(); fetchedLeaders = false; leaders = null; releaseWake(); }
       if (j.phase !== "over") fetchedLeaders = false;
-      // A reset empties the player list: two empty polls in a row, well after joining, mean we
-      // were removed. (A 403 on the next tap is the other, certain, signal.)
+      // An empty player list may be a reset, or a restarted board that cannot reach Redis. So it
+      // never removes us by itself: send one probe tap and leave only on 403. Probe again about
+      // every 30 s while the list stays empty, as the API caches known players for 30 s.
       emptyPolls = j.players === 0 && Date.now() - joinedAt > 5000 ? emptyPolls + 1 : 0;
-      if (emptyPolls >= 2) { emptyPolls = 0; kicked(); return; }
+      if (player && !apiDown && emptyPolls % 16 === 2) probeApi();
       timeLeftVal = j.time_left; timeLeftAt = Date.now();
       render();
     }).catch(function () { netFail(); });
+  }
+  function probeApi() {
+    var id = player.id;
+    fetch("/api/fire", { method: "POST", headers: { "X-Player": id }, keepalive: false })
+      .then(function (r) {
+        if (r.status >= 500) return;
+        apiOk();
+        if (!player || player.id !== id) return; // answered after a rejoin
+        if (r.status === 403) kicked();
+        if (r.status === 200) return r.json().then(function (j) { addTap(j.heavy); });
+      })
+      .catch(function () {});
   }
   function start() {
     if (pollTimer) return;
@@ -395,10 +436,11 @@ body{max-width:none;padding-top:6px;gap:6px}
     if (lastRtt !== null) headers["X-Last-Rtt"] = String(Math.round(lastRtt));
     fetch("/api/fire", { method: "POST", headers: headers, keepalive: false })
       .then(function (r) {
-        netOk();
+        if (r.status >= 500) return apiFail();
+        apiOk();
         if (r.status === 200) {
           lastRtt = performance.now() - t0;
-          return r.json().then(function (j) { score += j.heavy ? HEAVY_MULT : 1; setScore(); });
+          return r.json().then(function (j) { addTap(j.heavy); });
         }
         if (r.status === 403) kicked();
         // 429: ignore, the server limit simply holds
@@ -414,16 +456,26 @@ body{max-width:none;padding-top:6px;gap:6px}
     fireOnce();
     fireTimer = setInterval(fireOnce, FIRE_EVERY_MS);
     $("fire").classList.add("holding");
+    $("fire").setAttribute("aria-pressed", "true");
   }
   function stopFiring() {
     holding = false;
     if (fireTimer) { clearInterval(fireTimer); fireTimer = null; }
     $("fire").classList.remove("holding");
+    $("fire").setAttribute("aria-pressed", "false");
   }
 
   var fire = $("fire");
   fire.addEventListener("pointerdown", function (e) { e.preventDefault(); startFiring(); });
   ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { fire.addEventListener(t, stopFiring); });
+  // A touch keeps its pointer captured, so no pointerleave arrives when the finger slides off:
+  // hit-test the round key instead (FR-P-07). offsetWidth ignores the pressed-in scale.
+  fire.addEventListener("pointermove", function (e) {
+    if (!holding) return;
+    var box = fire.getBoundingClientRect();
+    var dx = e.clientX - (box.left + box.width / 2), dy = e.clientY - (box.top + box.height / 2);
+    if (Math.hypot(dx, dy) > fire.offsetWidth / 2) stopFiring();
+  });
   fire.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); startFiring(); } });
   fire.addEventListener("keyup", function (e) { if (e.key === " " || e.key === "Enter") stopFiring(); });
   ["contextmenu", "selectstart", "dragstart", "gesturestart"].forEach(function (t) {
@@ -441,6 +493,7 @@ body{max-width:none;padding-top:6px;gap:6px}
         netOk();
         if (r.status === 200) return r.json().then(function (j) { powerUntil = Date.now() + (j.heavy_for_seconds || 10) * 1000; renderPower(); renderPlay(); });
         if (r.status === 403) kicked();
+        else if (r.status !== 409) powerUsedRound = null; // nothing was activated: allow a retry
         renderPower();
       })
       .catch(function () { netFail(); powerUsedRound = null; renderPower(); });
@@ -461,10 +514,15 @@ body{max-width:none;padding-top:6px;gap:6px}
 
   // ---- boot ---------------------------------------------------------------------------------------------
   fetch("/info").then(function (r) { return r.json(); }).then(function (i) {
+    if (i.breach_seconds) {
+      breachSecs = i.breach_seconds;
+      document.querySelectorAll(".bsecs").forEach(function (e) { e.textContent = breachSecs; });
+    }
     if (i && i.title) { $("title").textContent = i.title.toUpperCase(); document.title = i.title; }
   }).catch(function () {});
   $("name").value = load(NAME_KEY) || "";
   player = loadPlayer();
+  loadScore();
   if (player) start();
   render();
 })();

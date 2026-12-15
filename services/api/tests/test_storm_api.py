@@ -10,6 +10,7 @@ import time
 import httpx
 import pytest
 import redis
+from fastapi.testclient import TestClient
 
 EVENT_FIELDS = {"v", "t", "p", "c", "pod", "node", "ms", "rtt", "h"}
 
@@ -146,12 +147,15 @@ def test_tc_a_03_game_full(client, set_settings):
 # ---- fire ---------------------------------------------------------------------------------
 
 
+# thread_time ticks coarsely on Windows only (about 16 ms); elsewhere the full WORK_MS is required.
+CLOCK_SLACK_MS = 16 if sys.platform == "win32" else 0
+
+
 def test_tc_a_04_fire_cost(client, api, set_settings, player):
     set_settings(work_ms=50)
     body = _fire(client, player).json()
     assert body["heavy"] is False and set(body) == {"pod", "node", "ms", "heavy"}
-    # thread_time ticks coarsely on Windows (about 16 ms), so allow that on the low side.
-    assert 50 - 16 <= body["ms"] <= 50 + 30
+    assert 50 - CLOCK_SLACK_MS <= body["ms"] <= 50 + 30
 
 
 def test_tc_a_05_heavy_tap(client, set_settings, player):
@@ -159,7 +163,7 @@ def test_tc_a_05_heavy_tap(client, set_settings, player):
     assert client.post("/api/power", headers={"X-Player": player["id"]}).status_code == 200
     body = _fire(client, player).json()
     assert body["heavy"] is True
-    assert body["ms"] >= 10 * 5 - 16  # coarse Windows thread clock
+    assert body["ms"] >= 10 * 5 - CLOCK_SLACK_MS
 
 
 def test_tc_a_06_unknown_player(client):
@@ -391,6 +395,21 @@ def test_fr_a_13_one_line_per_error(client, api, player, monkeypatch, caplog):
     _fire(client, player)
     errors = [r for r in caplog.records if r.name not in ("asyncio", "httpx", "httpcore")]
     assert len(errors) == 1 and errors[0].name == "storm.api" and errors[0].levelno == logging.ERROR
+
+
+def test_fr_a_10_non_redis_error_is_an_uncached_json_500(api, player, monkeypatch, caplog):
+    def boom(_ms):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(api, "burn_cpu", boom)
+    caplog.set_level(logging.INFO)
+    # raise_server_exceptions stays on: a re-raised error would fail this test.
+    with TestClient(api.app) as strict:
+        resp = strict.post("/api/fire", headers={"X-Player": player["id"]})
+    assert (resp.status_code, resp.json()) == (500, {"detail": "Internal error"})
+    assert resp.headers["cache-control"] == "no-store"
+    lines = [r.getMessage() for r in caplog.records if r.name == "storm.api"]
+    assert [m for m in lines if "error" in m] == ["unexpected error: RuntimeError"]
 
 
 def test_burn_cpu_uses_thread_cpu_time(api):

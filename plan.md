@@ -16,9 +16,9 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 
 ## Status
 
-- Current milestone: M0 (human steps left); M1 waiting on Docker (T-013); M3 board logic done, pages and bots next; M2 Terraform offline checks
-- Current task: image builds (T-013, T-038) and the compose run (T-037) wait for Docker; next offline work: T-039 UI pass, T-021 to T-023 Terraform review, then the human steps; M0 leftovers: T-001 commit and smoke test, T-002 AWS identity, budget alarm, OBS
-- Last updated: 2026-12-15 (M0 in progress: T-003 done; T-001 needs commit and smoke test; T-002 needs Terraform, AWS CLI, AWS identity, budget alarm; see `progress.md`)
+- Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
+- Current task: human approval for image push and apply; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
+- Last updated: 2026-12-16 (local stack verified on Docker, disk image moved to E:, pre-deploy review fixed; next is the human's `terraform.tfvars` and `terraform plan`)
 - Open questions for the humans: Q-01 AWS account type and region, Q-02 image registry, Q-03 deadline and video length, Q-04 course container tool, Q-05 project name, Q-06 public repository rule (PRD 20.2). Defaults apply until answered (see Open questions below).
 
 ## Roadmap at a glance
@@ -83,8 +83,10 @@ Phases keep the PRD's milestone ids M0 to M9 so every reference in the PRD still
 - [x] **T-012** (B, 0.5 h) API: `POST /api/power` with round id and NX key  
   Requirements: FR-A-09, FR-G-08. Acceptance: TC-A-09, TC-A-10, TC-A-15 pass.
   Done 2026-12-15 (reviewed, fixes applied): TC-A-09, TC-A-10, TC-A-15 pass. Local run, fakeredis; not yet on the pod.
-- [ ] **T-013** (B, 1 h) API: `requirements.txt` (pinned), Dockerfile (python:3.12-slim, uid 10001), local amd64 build  
+- [x] **T-013** (B, 1 h) API: `requirements.txt` (pinned), Dockerfile (python:3.12-slim, uid 10001), local amd64 build  
   Requirements: FR-K-12, NFR-MT-03, NFR-SC-04, D-024, D-032. Acceptance: image under 200 MB; built with `--platform linux/amd64`; `docker run` as uid 10001; `/api/health` answers.
+  Progress 2026-12-16: compose image is linux/amd64, runs as uid 10001, health answers. Size: 156 MB unpacked layers, but `docker image inspect` and `docker images` report 205 MB (over 200) with the containerd store, which also counts the compressed copy. Unticked until the human says which measure counts.
+  Done 2026-12-16: rebuilt with `--no-compile`; linux/amd64, uid 10001, `/api/health` answers in the compose stack; image reports 194.7 MB (148 MB unpacked), under 200. Not yet pushed or run on the pod.
 
 ### M2 Terraform base  (owner A, days 1-2)
 
@@ -98,6 +100,7 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
   Done 2026-12-15: `terraform fmt -check` and `validate` pass (after `terraform init -backend=false`); independent review found no blocking issues and its fixes are applied (AMI drift guard, IAM profile dependency, IPv4-only /32 check, project name rule, userdata curl checks). `terraform plan` needs AWS credentials and was not run, so 'plan shows network resources only' and the 27/24 resource counts are unverified.
 - [ ] **T-021** (A, 1 h) [AWS] Terraform: security groups, key pair and sensitive file, S3 bucket and public access block, gated IAM role and profile  
   Requirements: FR-I-03, FR-I-08, FR-I-09, FR-I-11, FR-S-05, FR-S-06, NFR-SC-01, NFR-SC-02. Acceptance: TC-I-03 and TC-I-07 pass after apply; TC-I-10 passes (plan with `existing_instance_profile` set shows 24 resources and no IAM); the S3 policy has no wildcard.
+  Progress 2026-12-16: `terraform plan` run (read-only): 27 to add; 22 and 6443 only from the operator /32, port 80 public on the ALB only, nodes take 80 from the ALB only, IMDSv2 required hop limit 2, ASG 1/1/3 with EC2 health checks, S3 public access blocked, IAM `s3:PutObject` on `results/*`, no NAT. vCPU quota 16 (8 needed). Not applied: no AWS budget exists yet (T-002).
 - [ ] **T-022** (A, 1 h) [AWS] Terraform: k3s token, server instance with user data, ALB, target group, server attachment, listener  
   Requirements: FR-I-04, FR-I-07, R-06. Acceptance: bootstrap log `/var/log/tapstorm-bootstrap.log` read if the node does not join; TC-I-04 (IMDSv2 required, hop limit 2) and TC-I-06 (listener 80, health path `/api/health`, idle timeout 120) pass; server Ready; `curl` to the ALB returns 503 (no healthy target yet; expected, R-18).
 - [ ] **T-023** (A, 1 h) [AWS] Terraform: launch template, Auto Scaling Group, target-tracking policy, outputs  
@@ -130,17 +133,23 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 - [x] **T-035** (A, 1.5 h) Projector page: layout, pod boxes by state, dots, leaderboard, sparkline, breach bar, HPA line, degraded banner, host bar, winner banner, reduced motion, shortcuts  
   Requirements: FR-B-01, FR-B-02, FR-B-03, FR-B-04, FR-B-05, FR-B-06, FR-B-07, FR-B-08, FR-B-09, FR-B-10, FR-B-11, FR-B-12, FR-B-13, FR-B-14, FR-B-15, FR-B-16, FR-H-05, FR-H-08, FR-G-13, FR-S-07, NFR-UX-04, NFR-UX-05, NFR-UX-06, NFR-UX-07, NFR-UX-09, NFR-UX-10. Acceptance: TC-U-11 to TC-U-20 pass locally; no scroll at 1920x1080 and 1280x720; DOM never above 300 dots.
   Done 2026-12-15 (local, browser pane): live stream checked with 8 labeled bots (leaderboard, sparkline, header, host buttons by phase); layout, pod states (ready, starting, pending, terminating), node columns, HPA line, finale card, degraded banner, winner banner (shown while `banner_ms_left` > 0), dot cap (400 sent, 300 in the DOM) checked with synthetic snapshots at 1920x1080 and 1280x720: no scroll. Not run: F/H shortcuts, reduced-motion emulation, QR from a real host, reconnect after killing the board (TC-U-16 is a platform test), fullscreen, delay from tap to dot (needs the pod, T-051). Static page checks added to the board tests.
+  Progress 2026-12-16: re-run on the compose stack: TC-U-11 (1920x1080 and 1280x720, no scroll, QR in lobby), TC-U-12 (empty in lobby and warmup, fills in battle), TC-U-18 `H` only, TC-U-19 (hidden without `?key=` seen earlier; buttons follow phase; Reset players asks to confirm) pass; 6 bots: at most 19 dots in the DOM; the page reconnected after a board restart (checked 8 s later, the 4 s limit was not timed). Not run: `F` fullscreen, TC-U-17 with real reduced-motion emulation, tap-to-dot delay.
 - [x] **T-036** (A, 0.5 h) Bot tool, results graph script, `tools/requirements.txt`  
   Requirements: FR-T-01, FR-T-02, FR-T-03, FR-T-04, FR-T-05, FR-T-06, FR-T-07, FR-T-08, FR-R-05, R-12. Acceptance: TC-T-01 to TC-T-04 pass; every bot appears as `BOT-<tag>-NN`; matplotlib is kept out of the service images; TC-E-06 is run later in T-090.
   Done 2026-12-15: TC-T-01 to TC-T-04 pass against an in-process fake of the public API; TC-E-06 figure written from a sample result (PNG). Bots only use join, fire and power; the server forces the `BOT-` prefix. Not yet run against the real API over HTTP (needs T-037 compose or the pod); FR-T-07 (100 bots at 2/s) is for T-061.
 - [ ] **T-037** (B, 1 h) `docker-compose.yml`, `dev/nginx.conf`; play a full local round with 6 bots and one phone  
   Requirements: PRD 10.8, NFR-MT-05. Acceptance: TC-E-01 passes; with no autoscaler locally, 5 bots at 8 requests per second make the players win (expected local result); runs from PowerShell and Git Bash.
   Progress 2026-12-15: `docker-compose.yml` and `dev/nginx.conf` written (two API replicas with distinct pod names, nginx playing the Ingress, SSE unbuffered); YAML parsed, nginx and compose NOT run (Docker paused), so TC-E-01 is unverified. A reviewer's wording and pod-name findings are fixed.
+  Progress 2026-12-16: stack runs from PowerShell; API containers capped at 0.5 CPU like the pods; a round with 5 bots at 8/s ended with the players winning (2026-12-16), without the cap the cloud won. Left: one real phone, the same run from Git Bash. Offline banner checked in the browser pane (API stopped: banner after about 15 s of holding, clears on recovery).
+  Progress 2026-12-16 (later): 6 labeled bots run from Git Bash against the compose stack: players won, 999 taps, 0 errors (TC-E-01 bot half). Still left: one real phone.
 - [ ] **T-038** (B, 0.5 h) Board Dockerfile, pinned requirements, amd64 build  
   Requirements: FR-K-12, NFR-MT-03, NFR-SC-04, D-024, D-032. Acceptance: image under 250 MB; runs as uid 10001; built with `--platform linux/amd64` (R-07).
+  Progress 2026-12-16: linux/amd64, uid 10001, `--no-compile` added. Size: 221 MB of unpacked layers; `docker images` showed 289 MB (over 250). Unticked for the same question as T-013.
+  Progress 2026-12-16 (later): rebuilt; 220.5 MB unpacked, `docker image inspect` reports 289 MB. Unticked: the human decides which measure the 250 MB limit means.
 - [ ] **T-039** (A+B, 1 h) UI quality and accessibility pass over both pages  
   Requirements: NFR-UX-01, NFR-UX-02, NFR-UX-03, NFR-UX-04, NFR-UX-05, NFR-UX-06, NFR-UX-07, NFR-UX-08, NFR-UX-09, NFR-UX-10, FR-P-13, FR-P-14, FR-B-14, FR-B-16, FR-S-07, R-11. Acceptance: the 8-item checklist of PRD 11.10 is ticked; TC-U-02, TC-U-08, TC-U-17, TC-U-18 re-run; contrast at least 4.5:1; layout holds at 320x568 and in landscape; someone who did not write the pages plays P1 to P5 cold (dry run of TC-E-02, G1). Evidence: E-07 (local screenshots), E-17.
   Progress 2026-12-15 (automated half only): phone page fits 320x568 without scroll (fire button 204 px, 64 percent of the width), has a landscape layout (button left, stats right, 568x320, no scroll); contrast of every text pair computed: all at least 4.5:1 after fixing white-on-red (3.3:1) on the BATTLE chip and the offline banner (now dark text, 6.0:1; the PRD wireframe says white text, NFR-UX-04 wins); board: `H` hides the host bar, host bar absent without `?key=`, QR visible in lobby at 1280x720, no scroll. Left open: the cold read by someone who did not write the pages (needs a person), reduced-motion emulation, `F` fullscreen, Playwright-free checklist items 1 and 7 on a real phone, E-17 screenshots.
+  Progress 2026-12-16: 320x568 phone page: no scroll, fire button 216 px; TC-U-02 reload keeps the player. Left: cold read by another person, real phone, reduced-motion emulation, `F`, E-17 screenshots.
 
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
@@ -158,6 +167,8 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
 - [ ] **T-043** (A, 0.5 h) Pre-deploy gate (PRD 19.8): dependency audit, secret check, placeholders, image architecture  
   Requirements: FR-S-04, FR-S-10, NFR-SC-03, R-07, R-09. Acceptance: TC-S-10 (`pip-audit` on the pinned requirements) and TC-S-04 (no ignored file tracked, scan passes) pass; `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` lists only what the human will fill; `docker image inspect` shows linux/amd64 for both images; budget alarm exists; the human has read `terraform plan`.
   Progress 2026-12-15: `pip-audit` full-resolve audit clean after D-047 (it found 6 advisories in starlette before); `check_secrets.sh` OK. Left: `grep YOUR_|REPLACE_` list for the human (see `k8s/secrets.md`), `docker image inspect` (Docker paused), budget alarm, human reads `terraform plan`.
+  Progress 2026-12-16: read-only review (4 agents) of infra, manifests, runbook and app done and confirmed findings fixed; 140 tests, ruff, manifest validation and `terraform validate` pass. `terraform plan` stops: `project_name` and `my_ip_cidr` have no value (human creates `infra/terraform.tfvars`).
+  Progress 2026-12-16: gate run: `pip-audit` on both requirements files finds no known vulnerabilities, secret scan OK, both images linux/amd64, only the three expected placeholders, $5 budget exists with alerts, `terraform plan` read (27 to add). Left: the human reads the plan before apply.
 - [ ] **T-041** (A+B, 2 h) [AWS] Push images (B), fill placeholders, create the Secret by command, deploy, check every layer with the curl sequence  
   Requirements: FR-K-14, FR-A-14, FR-K-01, FR-K-11, FR-B-12. Acceptance: TC-K-01, TC-K-03, TC-K-04, TC-K-09 pass (SSE through the ALB arrives about 4 per second); ALB targets healthy. Evidence: E-03, E-04, E-06.
 
@@ -269,7 +280,7 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 
 | When | What | Value | How measured | Task |
 |---|---|---|---|---|
-|  | Terraform plan resource count (expect 27; 24 with an existing profile) |  |  | T-024 |
+| 2026-12-16 | Terraform plan resource count (expect 27; 24 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
 |  | Time from `apply` to second node Ready |  |  | T-024 |
 |  | Cost rate with 1 worker ($/h, expect about 0.14 to 0.15) |  |  | T-024 |
 |  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
@@ -350,7 +361,7 @@ Infra review notes for the human (2026-12-15), not yet acted on:
 - Use `terraform output -raw kubeconfig_windows` (plain output escapes quotes).
 
 Dependency audit (2026-12-15, T-043, needs a human decision):
-- A full-resolve `pip-audit` found 6 advisories in the transitive `starlette 0.41.3` (via `fastapi==0.115.6`). The human chose to bump; D-047 pins `fastapi==0.168.1` and `starlette==1.10.0`; the audit is now clean and all tests pass. Images not rebuilt yet (T-013, T-038).
+- A full-resolve `pip-audit` found 6 advisories in the transitive `starlette 0.41.3` (via `fastapi==0.115.6`). The human chose to bump; D-047 pins `fastapi==0.168.1` and `starlette==1.10.0`; the audit is now clean and all tests pass. Images rebuilt and tested locally on 2026-12-16; size measure still open (T-013, T-038).
 ```
 
 ## Changes to this plan

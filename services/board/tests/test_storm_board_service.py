@@ -104,6 +104,10 @@ def test_tc_b_14_snapshot_size_with_18_pods_and_60_dots(mod, make_board):
 # ---- SSE (T-031) -----------------------------------------------------------------------------
 
 
+def test_nfr_pf_03_snapshot_period_is_250_ms(mod):
+    assert mod.SNAPSHOT_S == 0.25  # the cadence test below shortens it, so pin it here
+
+
 def test_tc_b_08_sse_framing_and_cadence(mod, make_board, monkeypatch):
     monkeypatch.setattr(mod, "SNAPSHOT_S", 0.1)  # plenty of slack on a busy machine
     b = make_board()
