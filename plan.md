@@ -258,7 +258,7 @@ Defaults apply until a human answers; Claude records the assumption and does not
 | Q-03 | Deadline, report format, video length | 3-day plan, 7 minute video | T-003 |
 | Q-04 | Course container unit tool | Not required; k3s justified in D-003 | T-003 |
 | Q-05 | Display name (Tap Storm, Hydra, Crowd vs Cloud); the GitHub repo is already called Hydra | `GAME_TITLE=Tap Storm` | T-003 |
-| Q-06 | Public repository required for grading | Private until grading is done | T-003 |
+| Q-06 | Public repository required for grading | Was private until grading; now public, D-048 | T-003 |
 | C-1 | PRD conflict: phones poll `/lite` every 2 s (FR-P-05, J1, 8.5, 9.5) or every 1 s (D-007, Appendix C.3, old AGENTS.md) | 2 s, recorded as D-042 | T-003 |
 | C-2 | The kit's permission rules are written for the Bash tool; this machine also has a PowerShell tool, so `.claude/settings.json` carries mirrored PowerShell rules [D: not yet exercised] | Mirrored rules kept; test one blocked command | T-001 |
 | C-3 | Local Python is 3.14; the pinned stack (D-032) targets 3.12 | Build the venv with Python 3.12 | T-002 |

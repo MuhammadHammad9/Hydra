@@ -53,6 +53,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-045 | The API shortens the GIL switch interval and turns off the access log | Decided (confirm in T-051) |
 | D-046 | Phone score and rank come from the phone and one stream frame, not from `/lite` | Decided |
 | D-047 | fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6 | Decided |
+| D-048 | The repository Hydra is public from 2026-12-15 (supersedes the Q-06 default) | Decided |
 
 ## The rules
 
@@ -158,3 +159,11 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** All 140 tests pass on the new versions (35 API, 100 board, tools and manifests), run locally on Python 3.12. The images are not rebuilt yet, so the Docker build with the new pins is untested (T-013, T-038). PRD chapter 10, Appendix C and the PDF still say 0.115.6; `docs/prd/` is not edited without approval, so this record is the override. The pins are not tested on the pod (T-051 re-measures health latency, D-045).
 - **Status.** Decided.
 - **Date and task.** 2026-12-15, T-043.
+
+### D-048 The repository Hydra is public from 2026-12-15
+- **Decision.** The human confirmed in chat that the GitHub repository Hydra is public and asked for the work to be pushed. Commit `fc6a277` was pushed to `origin/main`. This supersedes the Q-06 default in D-044 (private until grading is over).
+- **Alternatives considered.** Keep it private until grading; push anyway and make it private later.
+- **Why.** The human's instruction. A secret scan and a staged-file check ran before the push: no key, state, tfvars, kubeconfig or `.env` file; `HOST_KEY=devkey` in `docker-compose.yml` is a documented local-only value.
+- **Consequence and trade-off.** The PRD, plan, decisions and code are public, and history cannot be un-published once indexed. From now on never commit AWS keys, the host key, `*.pem`, state or tfvars; the pre-commit hook and `scripts/check_secrets.sh` stay on. Any key ever shown on screen must be rotated (T-093). Account ids, bucket names and IPs belong in tfvars and Terraform output only, never in tracked files.
+- **Status.** Decided.
+- **Date and task.** 2026-12-15, T-093 hygiene.
