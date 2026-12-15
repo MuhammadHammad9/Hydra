@@ -23,9 +23,9 @@ variable "my_ip_cidr" {
 }
 
 variable "instance_type" {
-  description = "Size of both Kubernetes nodes. t3.medium = 2 vCPU, 4 GiB."
+  description = "Size of both Kubernetes nodes. t3.small = 2 vCPU, 2 GiB."
   type        = string
-  default     = "t3.medium"
+  default     = "t3.small" # D-050: cheapest Free-plan type that runs k3s
 }
 
 variable "existing_instance_profile" {
