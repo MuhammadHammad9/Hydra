@@ -18,8 +18,8 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 
 - Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
 - Current task: human approval for image push and apply; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
-- Last updated: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; neither is merged to `main`: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
-- Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038 (the board image is now 290 MB by `docker image inspect`); whether to merge the two branches.
+- Last updated: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; both merged to `main` on 2026-12-16 at the humans' request: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
+- Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038 (the board image is now 290 MB by `docker image inspect`).
 
 ## Roadmap at a glance
 
@@ -366,7 +366,7 @@ Infra review notes for the human (2026-12-15), not yet acted on:
 
 Dependency audit (2026-12-15, T-043, needs a human decision):
 - A full-resolve `pip-audit` found 6 advisories in the transitive `starlette 0.41.3` (via `fastapi==0.115.6`). The human chose to bump; D-047 pins `fastapi==0.168.1` and `starlette==1.10.0`; the audit is now clean and all tests pass. Images rebuilt and tested locally on 2026-12-16; size measure still open (T-013, T-038).
-Bug-fix pass (2026-12-16, branch claude/bug-free-prototype, not merged to main):
+Bug-fix pass (2026-12-16, branch claude/bug-free-prototype, merged to main with T-044 on 2026-12-16):
 - Fixed and recorded: TC-A-01 failed 7 of 7 runs (GIL held by burn_cpu, D-051); phones left the game on an empty player list (D-052); board defaults said t3.medium and $0.14 (D-053); Start restarted a live round (D-054); the board never exited on SIGTERM while a projector was connected (D-055); ghost "?" rows after Reset players; repeated error log lines; tracebacks from the catch-all handler; phone power-up stuck after a 5xx.
 - Still [D] until the live stack: health latency on the 500m pod (T-051), reconnect time on the pod (T-063).
 - The browser checks were run with Playwright scripts kept outside the repo (S-02 is still the backlog item for committed UI tests).
@@ -379,4 +379,4 @@ Add or reorder tasks only with a line here and, if the scope changes, a decision
 
 - 2026-12-15: expanded from the kit's 36 tasks and 44 task-hours to 43 tasks. Added T-039 (UI and accessibility pass), T-043 (pre-deploy gate), T-063 (resilience runs), T-071 (supporting security checks, split from T-070), T-083 (viva crib), T-084 (demo-day readiness), T-093 (hand-in package). Reason: the kit's plan left 4 FR, 35 NFR, 8 TC, 5 goals, 18 risks and 21 evidence items uncited. Existing task ids, owners and order are unchanged. Hours: T-070 cut from 2.5 to 1.5 because T-071 takes the rest.
 - 2026-12-16: no tasks added or reordered. Bug-fix pass on a separate branch; status lines and Handover updated; decisions D-051 to D-055 written.
-- 2026-12-16: added T-044 (admin login and console, admin controls, game layer), asked for by the humans after M3; placed at the end of M3 because it changes the board and both pages. Scope change recorded in D-056 to D-058. Built on branch `claude/gracious-wozniak-mqbr94` (from `claude/bug-free-prototype`), not merged to `main`.
+- 2026-12-16: added T-044 (admin login and console, admin controls, game layer), asked for by the humans after M3; placed at the end of M3 because it changes the board and both pages. Scope change recorded in D-056 to D-058. Built on branch `claude/gracious-wozniak-mqbr94` (from `claude/bug-free-prototype`); merged to `main` on 2026-12-16 when the humans asked.
