@@ -305,13 +305,19 @@ body{max-width:none;padding-top:6px;gap:6px}
     var ol = $("lb");
     ol.textContent = "";
     var rows = (leaders || []).slice(0, 3);
-    rows.forEach(function (r, i) { addRow(ol, i + 1, r, r.name === player.name); });
-    if (leaders && !rows.some(function (r) { return r.name === player.name; })) {
-      var idx = leaders.findIndex(function (r) { return r.name === player.name; });
+    rows.forEach(function (r, i) { addRow(ol, i + 1, r, isMe(r)); });
+    if (leaders && !rows.some(isMe)) {
+      var idx = leaders.findIndex(isMe);
       if (idx >= 0) addRow(ol, idx + 1, leaders[idx], true);
+      else ownLine(ol, "You: " + score + " points (not in the top " + leaders.length + ")");
     }
-    if (!leaders) { var li = document.createElement("li"); li.textContent = "Your taps this round: " + score; ol.appendChild(li); }
+    if (!leaders) ownLine(ol, "Your points this round: " + score);
   }
+  function ownLine(ol, msg) {
+    var li = document.createElement("li"); li.className = "you"; li.textContent = msg; ol.appendChild(li);
+  }
+  // Leader rows carry no player id and names can repeat, so match the name and the colour.
+  function isMe(r) { return !!player && r.name === player.name && r.color === player.color; }
   function addRow(ol, rank, r, you) {
     var li = document.createElement("li");
     if (you) li.className = "you";
@@ -395,8 +401,7 @@ body{max-width:none;padding-top:6px;gap:6px}
       var wasOver = phase() === "over";
       lite = j;
       if (j.round !== round) {
-        round = j.round; score = 0; powerUntil = 0; saveScore();
-        if (powerUsedRound !== round) { /* a new round id re-enables the power-up */ }
+        round = j.round; score = 0; powerUntil = 0; saveScore(); // a new round id re-enables the power-up
       }
       if (j.phase === "over" && !wasOver) { overSince = Date.now(); fetchedLeaders = false; leaders = null; releaseWake(); }
       if (j.phase !== "over") fetchedLeaders = false;
@@ -445,7 +450,7 @@ body{max-width:none;padding-top:6px;gap:6px}
         if (r.status === 403) kicked();
         // 429: ignore, the server limit simply holds
       })
-      .catch(function () { netFail(); })
+      .catch(function () { apiFail(); })
       .then(function () { inFlight--; });
   }
   function startFiring() {
@@ -490,13 +495,14 @@ body{max-width:none;padding-top:6px;gap:6px}
     powerUsedRound = round; // one try per round id: a second call is never attempted
     fetch("/api/power", { method: "POST", headers: { "X-Player": player.id }, keepalive: false })
       .then(function (r) {
-        netOk();
+        if (r.status >= 500) { apiFail(); powerUsedRound = null; renderPower(); return; }
+        apiOk();
         if (r.status === 200) return r.json().then(function (j) { powerUntil = Date.now() + (j.heavy_for_seconds || 10) * 1000; renderPower(); renderPlay(); });
         if (r.status === 403) kicked();
-        else if (r.status !== 409) powerUsedRound = null; // nothing was activated: allow a retry
+        else if (r.status !== 409) powerUsedRound = null; // 429 or 4xx: nothing was activated, allow a retry
         renderPower();
       })
-      .catch(function () { netFail(); powerUsedRound = null; renderPower(); });
+      .catch(function () { apiFail(); powerUsedRound = null; renderPower(); });
     renderPower();
   });
 

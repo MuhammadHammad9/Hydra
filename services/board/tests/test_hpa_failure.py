@@ -11,7 +11,9 @@ def test_fr_b_08_hpa_failure_is_reported(mod, monkeypatch):
         cluster={"pods": [], "nodes": [], "hpa": good},
         k8s_error=None,
         cluster_reader=lambda s: {"pods": [1], "nodes": [], "hpa": None, "hpa_error": "HPA Boom"},
+        _logged={},
     )
+    b.log_error = lambda where, error: mod.Board.log_error(b, where, error)
 
     async def stop(_):
         b.s.k8s_mode = False

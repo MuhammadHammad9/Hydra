@@ -36,6 +36,8 @@ QUEUE_SIZE = 4
 PENDING_DOTS_MAX = 400
 DOTS_PER_SNAPSHOT = 60
 SPARK_LEN = 60
+LEADERS = 5  # D-040
+LEADER_SCAN = 25
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
 
@@ -51,12 +53,12 @@ class Settings:
     host_key: str = ""
     results_bucket: str = ""
     aws_region: str = "us-east-1"
-    cost_per_hour: float = 0.14
+    cost_per_hour: float = 0.10  # [M] 2 x t3.small + ALB + EBS + IPv4 in us-east-1 (D-050, D-053)
     public_url: str = ""
     game_title: str = "Tap Storm"
     work_ms: int = 50
     heavy_mult: int = 5
-    instance_type: str = "t3.medium"
+    instance_type: str = "t3.small"  # D-050
 
 
 def _int(env, name, default, minimum=1):
@@ -130,11 +132,22 @@ class Board:
         self.leaders = []
         self.cluster = {"pods": [], "nodes": [], "hpa": None}
         self.k8s_error = self.redis_error = None
+        self._logged = {}  # loop name -> last error text logged, so an outage logs once
         self.spark = deque(maxlen=SPARK_LEN)
         self._spark_second = -1
         self.subscribers = set()
         self.boot = time.time()
         self.latest = None
+
+    def log_error(self, where, error):
+        """Log an error once when it starts or changes, and once when it clears (17.2, D-030)."""
+        if self._logged.get(where) == error:
+            return
+        if error is None:
+            logger.info("%s recovered", where)
+        else:
+            logger.error("%s failed: %s", where, error)
+        self._logged[where] = error
 
     # ---- inputs -----------------------------------------------------------------------------
     def add_event(self, raw, now):
@@ -163,9 +176,12 @@ class Board:
                 logger.warning("skipping a corrupt player record")
         self.players = players
         self.player_count = len(self.players)
-        top = await self.r.zrevrange("storm:score", 0, 4, withscores=True)
+        # Read a few extra rows: after Reset players an API pod may still score a deleted player
+        # for up to 30 s (its player cache), and a score with no player record is not shown.
+        top = await self.r.zrevrange("storm:score", 0, LEADER_SCAN - 1, withscores=True)
         if self.game.frozen_leaders is None:
-            self.leaders = [self._leader(pid, score) for pid, score in top]
+            known = [(pid, score) for pid, score in top if pid in players]
+            self.leaders = [self._leader(pid, score) for pid, score in known[:LEADERS]]
 
     def _leader(self, pid, score):
         rec = self.players.get(pid, {})
@@ -271,6 +287,10 @@ class Board:
     # ---- host actions (4.2, 10.4) ----------------------------------------------------------------
     async def start_round(self, now):
         async with self.lock:
+            # 4.2: Start leads to WARMUP only from LOBBY or OVER. A second projector tab or a
+            # double click must not restart a running round (D-054); Reset round comes first.
+            if self.game.phase(now) in ("warmup", "battle"):
+                raise HTTPException(409, "A round is already running; press Reset round first")
             round_id = await self.r.incr("storm:round_id")
             await self.r.delete("storm:score")
             self.leaders = []
@@ -371,13 +391,14 @@ async def consume_events(b: Board):
             while True:
                 msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 b.redis_error = None
+                b.log_error("event stream", None)
                 if msg is not None:
                     b.add_event(msg["data"], time.time())
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             b.redis_error = f"{type(exc).__name__}: {exc}"[:200]
-            logger.error("event stream failed: %s", type(exc).__name__)
+            b.log_error("event stream", type(exc).__name__)
             await asyncio.sleep(1)
         finally:
             if pubsub is not None:
@@ -394,12 +415,11 @@ async def poll_cluster(b: Board):
             error = data.pop("hpa_error", None)
             if error:
                 data["hpa"] = b.cluster.get("hpa")  # keep the last good HPA line
-                if b.k8s_error != error:
-                    logger.error("kubernetes read failed: %s", error)
             b.cluster, b.k8s_error = data, error
+            b.log_error("kubernetes read", error)
         except Exception as exc:
             b.k8s_error = f"{type(exc).__name__}: {exc}"[:200]
-            logger.error("kubernetes read failed: %s", type(exc).__name__)
+            b.log_error("kubernetes read", type(exc).__name__)
         await asyncio.sleep(CLUSTER_POLL_S)
 
 
@@ -407,9 +427,10 @@ async def refresh_loop(b: Board):
     while True:
         try:
             await b.refresh_players()
+            b.log_error("player refresh", None)
         except Exception as exc:
             b.redis_error = f"{type(exc).__name__}: {exc}"[:200]
-            logger.error("player refresh failed: %s", type(exc).__name__)
+            b.log_error("player refresh", type(exc).__name__)
         await asyncio.sleep(PLAYER_REFRESH_S)
 
 
@@ -417,9 +438,54 @@ async def snapshot_loop(b: Board):
     while True:
         try:
             b.publish(b.build_snapshot(time.time()))
+            b.log_error("snapshot", None)
         except Exception as exc:
-            logger.error("snapshot failed: %s", type(exc).__name__)
+            b.log_error("snapshot", type(exc).__name__)
         await asyncio.sleep(SNAPSHOT_S)
+
+
+class CatchAllMiddleware:
+    """Answer an unexpected error with one log line and a JSON 500 (FR-A-10 style, 17.2).
+
+    FastAPI's `exception_handler(Exception)` sends the 500 but then re-raises, so uvicorn also
+    prints a traceback. This pure ASGI wrapper does not re-raise. An error after the response
+    started (for example in the SSE stream) can only end that response.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except asyncio.CancelledError:
+            # At shutdown uvicorn waits --timeout-graceful-shutdown seconds, then cancels the
+            # streams that never end on their own (open /events clients). That is the normal end
+            # of an event stream, not an error: finish quietly instead of logging a traceback.
+            if started and scope.get("path") == "/events":
+                try:  # end the chunked body cleanly, so the client sees a closed stream
+                    await send({"type": "http.response.body", "body": b"", "more_body": False})
+                except Exception:  # the client may already be gone; nothing else to close
+                    pass
+                return
+            raise
+        except Exception as exc:
+            logger.error("unexpected error: %s", type(exc).__name__)
+            if not started:
+                await NoStoreJSON({"detail": "Internal error"}, status_code=500)(
+                    scope, receive, send
+                )
 
 
 class NoStoreJSON(JSONResponse):
@@ -460,6 +526,7 @@ def create_app(board: Board | None = None) -> FastAPI:
 
     app = FastAPI(title="storm-board", lifespan=lifespan, default_response_class=NoStoreJSON)
     app.state.board = board or Board(load_settings())
+    app.add_middleware(CatchAllMiddleware)
 
     def b() -> Board:
         return app.state.board
@@ -467,11 +534,6 @@ def create_app(board: Board | None = None) -> FastAPI:
     def require_key(key: str):
         if not hmac.compare_digest(key.encode(), b().s.host_key.encode()):
             raise HTTPException(403, "Wrong host key")
-
-    @app.exception_handler(Exception)
-    async def unexpected(_req: Request, exc: Exception):
-        logger.error("unexpected error: %s", type(exc).__name__)
-        return NoStoreJSON({"detail": "Internal error"}, status_code=500)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_req: Request, exc: StarletteHTTPException):
