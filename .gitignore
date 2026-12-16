@@ -11,8 +11,6 @@ terraform.tfvars
 .terraform.lock.hcl.bak
 tfplan
 kubeconfig*.yaml
-.env
-.env.*
 !.env.example
 .claude/settings.local.json
 CLAUDE.local.md
@@ -30,10 +28,11 @@ htmlcov/
 .DS_Store
 Thumbs.db
 .idea/
-.vscode/
 
 # results downloaded from S3 and recordings
 results/
 evidence/
 *.mp4
 *.mov
+config.bat
+node_modules
