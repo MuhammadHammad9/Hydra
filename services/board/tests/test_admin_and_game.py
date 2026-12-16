@@ -240,6 +240,56 @@ def test_d_056_projector_stream_needs_the_admin(mod, make_board):
         assert c.get("/lite").status_code == 200 and c.get("/qr.svg").status_code == 200  # public
 
 
+def test_d_056_non_ascii_input_fails_closed_not_500(mod, make_board):
+    s = admin_auth.Sessions("k", ADMIN_HASH)
+    assert s.verify("v1.9999999999.a.\u00e9") is None  # compare_digest raises on non-ASCII text
+    assert s.check_csrf("nonce", "\u00e9") is False
+    assert admin_auth.verify_password("\ud800 lone surrogate", ADMIN_HASH) is False
+    odd = {"cookie": 'storm_admin="v1.9999999999.a.\\303\\251"'}  # unquotes to non-ASCII
+    with client_for(mod, make_board()) as c:
+        assert c.get("/board", headers=odd, follow_redirects=False).status_code == 302
+        assert c.get("/host/players", headers=odd).status_code == 403
+        assert c.get("/events", headers=odd).status_code == 403
+        csrf = admin(c)
+        bad = c.post("/host/start", headers={"X-CSRF-Token": "\u00e9".encode("latin-1")})
+        assert bad.status_code == 403
+        assert c.post("/host/start", headers=csrf).status_code == 200
+    with client_for(mod, make_board()) as c:
+        body = b'{"password": "\\ud800 lone surrogate"}'
+        resp = c.post("/admin/login", content=body, headers={"content-type": "application/json"})
+        assert resp.status_code == 401  # a wrong password, counted by the limiter
+
+
+def test_d_056_wrong_host_keys_are_limited_like_passwords(mod, make_board):
+    b = make_board()
+    with client_for(mod, b) as c:
+        csrf = admin(c)  # logged in before the guessing starts
+        for _ in range(admin_auth.LoginLimiter.PER_CLIENT):
+            assert c.get("/host/players", headers={"X-Host-Key": "guess"}).status_code == 403
+        locked = c.get("/host/players", headers={"X-Host-Key": "guess"})
+        assert locked.status_code == 429 and int(locked.headers["retry-after"]) > 0
+        assert c.get("/host/players", headers=HOST).status_code == 429  # no more tries for now
+        assert login(c).status_code == 429  # the same limit as the login form
+        assert c.get("/host/players").status_code == 200  # the open session keeps working
+        assert c.post("/host/start", headers=csrf).status_code == 200
+        refused = [e for e in b.audit if e["action"] == "host key" and not e["ok"]]
+        assert len(refused) == admin_auth.LoginLimiter.PER_CLIENT
+        assert KEY not in json.dumps(list(b.audit)) and "guess" not in json.dumps(list(b.audit))
+
+
+def test_d_056_local_only_hash_is_refused_in_the_cluster(mod):
+    import pathlib
+
+    compose = pathlib.Path(__file__).resolve().parents[3] / "docker-compose.yml"
+    line = next(x for x in compose.read_text().splitlines() if "ADMIN_PASSWORD_HASH:" in x)
+    assert f"$${admin_auth.LOCAL_ONLY_SALT}$$" in line  # the constant matches compose
+    local = f"pbkdf2_sha256${admin_auth.ITERATIONS}${admin_auth.LOCAL_ONLY_SALT}$" + "A" * 43
+    env = {"HOST_KEY": "k", "ADMIN_PASSWORD_HASH": local}
+    with pytest.raises(ValueError, match="local-only"):
+        mod.load_settings({**env, "K8S_MODE": "on"})
+    assert mod.load_settings({**env, "K8S_MODE": "off"}).admin_password_hash == local
+
+
 # ---- admin controls (D-057) ----------------------------------------------------------------
 
 
@@ -381,6 +431,18 @@ def test_d_058_awards_go_to_humans_and_freeze_at_over(mod, make_board):
     run(b.r.zadd("storm:score", {"pb": 500}))  # taps after OVER still score (D-020)...
     run(b.refresh_players())
     assert b.lite("pb")["you"]["rank"] == 3  # ...but the result stays frozen
+
+
+def test_d_058_unlisted_players_do_not_mark_an_award_as_people_only(make_board):
+    b = _round_with_players(make_board)
+    t = 1000.0
+    b.add_event(event(900, player="pa"), t + 1)
+    # A player no longer in the list (an API pod's 30 s cache still served them after Reset
+    # players) caused the slowest reply: they cannot win, and they must not add "(people)".
+    b.add_event(event(3000, player="gone"), t + 2)
+    snap = b.build_snapshot(t + 31)
+    crusher = next(a for a in snap["awards"] if a["id"] == "crusher")
+    assert crusher["name"] == "Ana" and crusher["what"] == "Slowest reply caused"
 
 
 def test_d_058_bots_win_awards_only_when_no_human_earned_one(make_board):

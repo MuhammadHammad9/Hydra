@@ -193,6 +193,7 @@ def test_events_route_headers_first_frame_and_cleanup(mod, make_board):
             headers={"x-host-key": KEY},  # the stream needs the admin (D-056)
             cookies={},
             query_params={},
+            client=None,
         )
         response = await route.endpoint(request)
         assert response.media_type == "text/event-stream"

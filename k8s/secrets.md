@@ -16,7 +16,9 @@ the host key in your password manager. You type the password once on the host la
 The admin password hash is made by a small script that needs only Python (no packages).
 It asks for the password twice without showing it (at least 12 characters, 4 random
 words are fine) and prints only the hash. The host key is generated and passed straight
-to kubectl, so neither value appears on screen.
+to kubectl, so neither value appears on screen. Never copy the hash from
+`docker-compose.yml`: its password is published there, and the board refuses it in the
+cluster (`K8S_MODE=on`).
 
 Git Bash or Linux:
 

@@ -21,7 +21,8 @@ fi
 # A literal host key in the index (staged and tracked content). Variables and placeholders do not
 # start with a value character. Allowed: the documented local key, test values, the name itself.
 hostkey='(HOST_KEY|host-key)["'\'']?\]?[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9+/_][A-Za-z0-9+/_.=-]*'
-allowed='[:=][[:space:]]*["'\'']?(devkey|test-host-key|k|HOST_KEY)$'
+# An all-caps name is a variable or constant (a real key is random lower-case hex or base64).
+allowed='[:=][[:space:]]*["'\'']?(devkey|test-host-key|k|[A-Z][A-Z0-9_]*)$'
 hits=$(git grep --cached -I -n -o -E "$hostkey" 2>/dev/null | grep -v -E "$allowed" | cut -d: -f1,2 | sort -u || true)
 if [ -n "$hits" ]; then
   echo "BLOCKED: a literal host key value (values not shown) at:"
@@ -29,9 +30,12 @@ if [ -n "$hits" ]; then
   fail=1
 fi
 
-# A literal admin password hash (D-056) in the index. Only the documented local-only hash in
-# docker-compose.yml is allowed; the cluster's hash lives in the Secret.
-hits=$(git grep --cached -I -n -E 'pbkdf2_sha256\$+[0-9]+\$+' 2>/dev/null | grep -v -E '^docker-compose\.yml:' | cut -d: -f1,2 | sort -u || true)
+# A literal admin password hash (D-056) in the index: rounds, a full salt and a 43-character
+# digest ($$ is how compose writes $). Only the documented local-only hash in docker-compose.yml
+# (its password is published there, and the board refuses it with K8S_MODE=on) is allowed.
+fullhash='pbkdf2_sha256\$+[0-9]+\$+[A-Za-z0-9_-]{22,}\$+[A-Za-z0-9_-]{43}'
+localhash='^docker-compose\.yml:[0-9]+:.*pbkdf2_sha256\$+[0-9]+\$+mmfFW1SsuQ9838OC7BZKxw\$+'
+hits=$(git grep --cached -I -n -E "$fullhash" 2>/dev/null | grep -v -E "$localhash" | cut -d: -f1,2 | sort -u || true)
 if [ -n "$hits" ]; then
   echo "BLOCKED: a literal admin password hash (values not shown) at:"
   echo "$hits" | sed 's/^/  /'
