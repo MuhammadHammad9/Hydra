@@ -26,7 +26,15 @@ from fastapi.exceptions import HTTPException
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from admin_auth import COOKIE, SESSION_SECONDS, LoginLimiter, Sessions, parse_hash, verify_password
+from admin_auth import (
+    COOKIE,
+    LOCAL_ONLY_SALT,
+    SESSION_SECONDS,
+    LoginLimiter,
+    Sessions,
+    parse_hash,
+    verify_password,
+)
 from board_cluster import map_cluster, read_cluster  # noqa: F401
 from board_rules import BANNER_S, MIN_SAMPLES, Game, percentile  # noqa: F401
 
@@ -110,6 +118,11 @@ def load_settings(env=None) -> Settings:
         parse_hash(admin_hash)
     except ValueError as exc:
         raise ValueError(f"ADMIN_PASSWORD_HASH is not valid: {exc}") from None
+    if mode == "on" and admin_hash.split("$")[2] == LOCAL_ONLY_SALT:
+        raise ValueError(
+            "ADMIN_PASSWORD_HASH is the local-only hash from docker-compose.yml, whose password "
+            "is public: make your own with `python admin_auth.py hash` (k8s/secrets.md)"
+        )
     try:
         cost = float(env.get("COST_PER_HOUR") or Settings.cost_per_hour)
     except ValueError:
@@ -479,7 +492,8 @@ class Board:
                 continue
             rec = self.players[pid]
             ids[aid] = pid
-            if values[pid] < max(values.values()):  # a labeled bot did more: say whose best it is
+            top = max(v for p, v in values.items() if p in self.players)
+            if values[pid] < top:  # a labeled bot did more: say whose best it is
                 what += " (people)"
             awards.append({
                 "id": aid, "title": title, "what": what, "name": rec.get("name", "?"),
@@ -919,7 +933,18 @@ def create_app(board: Board | None = None) -> FastAPI:
         host key in the `X-Host-Key` header. The key in the query string no longer works."""
         header_key = request.headers.get("x-host-key")
         if header_key is not None:
+            # Wrong keys count with wrong passwords, so the key cannot be guessed without limit.
+            client, now = client_address(request), time.time()
+            wait = limiter.retry_after(client, now)
+            if wait:
+                raise HTTPException(
+                    429,
+                    f"Too many wrong keys or passwords. Try again in {wait} s",
+                    headers={"Retry-After": str(wait)},
+                )
             if not hmac.compare_digest(header_key.encode(), b().s.host_key.encode()):
+                limiter.failure(client, now)
+                b().audit_log("host key", client, ok=False)
                 raise HTTPException(403, "Wrong host key")
             return "key"
         session = session_of(request)

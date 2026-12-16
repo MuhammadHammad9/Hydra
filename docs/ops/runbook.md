@@ -125,7 +125,7 @@ Expect every target `healthy`. If the board is empty or the cluster layer fails,
 
 ### Smoke round
 
-1. Open `terraform -chdir=infra output -raw board_url` on the host laptop only. It shows the admin login; type the admin password and the projector opens. The console at `/admin` has the round buttons, the join lock, announcements, the player list with Remove, and the admin log. A session lasts 8 hours; log in before the audience arrives.
+1. Open `terraform -chdir=infra output -raw board_url` on the host laptop only. It shows the admin login; type the admin password and the projector opens. The console at `/admin` has the round buttons, the join lock, announcements, the player list with Remove, and the admin log. A session lasts 8 hours; log in before the audience arrives and keep that tab open: 25 wrong guesses from anywhere lock the login form for 5 minutes, but an open session keeps working.
 2. Scan the QR code with one phone and join.
 3. `python tools/bots.py --url <ALB> --bots 2 --rate 4 --duration 20 --tag smoke` should end with `err=0`. Bots show as `BOT-smoke-NN` (D-023).
 
@@ -267,7 +267,7 @@ Security proofs (PRD 16.4, T-070):
 |---|---|---|
 | 1 | `kubectl -n storm exec deploy/storm-board -- python -c "import boto3; boto3.client('s3').list_objects_v2(Bucket='<BUCKET>')"` | `AccessDenied`; saving through `/host/save` works. Learner Lab: the lab profile is broad, so say so and show the Terraform policy |
 | 2 | `kubectl run probe -n storm --rm -it --image=redis:7-alpine --restart=Never -- sh -c "timeout 5 redis-cli -h redis ping \|\| echo BLOCKED"`, then from an API pod (it has no `redis-cli`): `kubectl -n storm exec deploy/storm-api -- python -c "import redis; print(redis.Redis('redis', socket_timeout=5).ping())"` | `BLOCKED`, then `True`. Deleting the policy and re-probing gives `PONG`; re-apply `k8s/60-networkpolicy.yaml` afterwards |
-| 3 | `curl -i "<ALB>/board"`, then `curl -i -X POST "<ALB>/host/start"`, then `curl -i -X POST -H "X-Host-Key: wrong" "<ALB>/host/start"`, then six `curl -i -X POST -H "content-type: application/json" -d '{"password":"wrong"}' "<ALB>/admin/login"` | `302` to `/admin`, `403`, `403`, then `401` five times and `429` with `Retry-After` (the client is locked out for 15 minutes; a logged-in admin keeps working) |
+| 3 | `curl -i "<ALB>/board"`, then `curl -i -X POST "<ALB>/host/start"`, then `curl -i -X POST -H "X-Host-Key: wrong" "<ALB>/host/start"`, then six `curl -i -X POST -H "content-type: application/json" -d '{"password":"wrong"}' "<ALB>/admin/login"` | `302` to `/admin`, `403`, `403`, then `401` four times and `429` twice with `Retry-After`: the wrong key counts as the first of five failures (more `429` if another wrong guess came from this address in the last 15 minutes). The address is then locked out for 15 minutes, for the key and the password alike; a logged-in admin keeps working |
 
 Supporting checks (T-071). `<SG_NODES>` is found by the first command; save outputs under the test id.
 

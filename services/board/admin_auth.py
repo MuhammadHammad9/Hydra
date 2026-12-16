@@ -23,6 +23,9 @@ ITERATIONS = 600_000  # OWASP Password Storage Cheat Sheet figure for PBKDF2-HMA
 MIN_ITERATIONS = 100_000  # the board refuses a weaker hash at start-up
 MIN_PASSWORD = 12
 MAX_PASSWORD = 256
+# Salt of the local-only hash in docker-compose.yml, whose password is published there. The
+# board refuses it with K8S_MODE=on so it cannot end up in the cluster's Secret by mistake.
+LOCAL_ONLY_SALT = "mmfFW1SsuQ9838OC7BZKxw"
 SESSION_SECONDS = 8 * 3600  # one demo day
 COOKIE = "storm_admin"
 TOKEN_VERSION = "v1"
@@ -65,7 +68,11 @@ def verify_password(password: str, encoded: str) -> bool:
     if not password or len(password) > MAX_PASSWORD:
         return False
     iterations, salt, digest = parse_hash(encoded)
-    candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+    try:
+        raw = password.encode()
+    except UnicodeEncodeError:  # a lone surrogate from JSON is a wrong password, not a 500
+        return False
+    candidate = hashlib.pbkdf2_hmac("sha256", raw, salt, iterations)
     return hmac.compare_digest(candidate, digest)
 
 
@@ -93,7 +100,7 @@ class Sessions:
 
     def verify(self, token: str | None) -> dict | None:
         """Return {"nonce", "expires"} for a good token, else None. Never raises."""
-        if not token or len(token) > 200:
+        if not token or len(token) > 200 or not token.isascii():  # compare_digest needs ASCII
             return None
         parts = token.split(".")
         if len(parts) != 4 or parts[0] != TOKEN_VERSION:
@@ -115,7 +122,9 @@ class Sessions:
         return self._sign("csrf." + nonce)
 
     def check_csrf(self, nonce: str, value: str | None) -> bool:
-        return bool(value) and hmac.compare_digest(self.csrf(nonce), value)
+        if not value or len(value) > 100 or not value.isascii():
+            return False
+        return hmac.compare_digest(self.csrf(nonce), value)
 
     def revoke(self, token: str | None) -> None:
         session = self.verify(token)
