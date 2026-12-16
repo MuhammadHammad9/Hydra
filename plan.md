@@ -103,8 +103,10 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
   Progress 2026-12-16: `terraform plan` run (read-only): 27 to add; 22 and 6443 only from the operator /32, port 80 public on the ALB only, nodes take 80 from the ALB only, IMDSv2 required hop limit 2, ASG 1/1/3 with EC2 health checks, S3 public access blocked, IAM `s3:PutObject` on `results/*`, no NAT. vCPU quota 16 (8 needed). Not applied: no AWS budget exists yet (T-002).
 - [ ] **T-022** (A, 1 h) [AWS] Terraform: k3s token, server instance with user data, ALB, target group, server attachment, listener  
   Requirements: FR-I-04, FR-I-07, R-06. Acceptance: bootstrap log `/var/log/tapstorm-bootstrap.log` read if the node does not join; TC-I-04 (IMDSv2 required, hop limit 2) and TC-I-06 (listener 80, health path `/api/health`, idle timeout 120) pass; server Ready; `curl` to the ALB returns 503 (no healthy target yet; expected, R-18).
+  Progress 2026-12-16: first apply failed on `t3.medium` (Free plan), retried with `t3.small` (D-050) and a second admin /32 (D-059): 5 added, 1 changed; server Ready; listener and target group serve `/api/health`. TC-I-04 and TC-I-06 not run by their exact steps.
 - [ ] **T-023** (A, 1 h) [AWS] Terraform: launch template, Auto Scaling Group, target-tracking policy, outputs  
   Requirements: FR-I-05, FR-I-06, FR-I-10. Acceptance: TC-I-05 and TC-I-08 pass; one `agent-i-...` node Ready. Evidence: E-02.
+  Progress 2026-12-16: applied; one `agent-i-...` node Ready next to the server within about a minute (k3s v1.37.3+k3s1), ASG and CPU policy created. TC-I-05 and TC-I-08 not run by their exact steps.
 - [ ] **T-024** (A, 1 h) [AWS] Run the full cycle once: plan (27 resources), apply, connect kubectl, destroy, empty-list checks  
   Requirements: FR-I-01, FR-I-12, NFR-CO-01, NFR-CO-03, G6, G7, R-15. Acceptance: the real time M2 took is compared with its 5 h estimate (more than twice means start dropping items per the contingency list); TC-I-01, TC-I-02 (subnet zones come from the offerings lookup) and TC-I-09 pass; plan count, apply time and cost rate written to Measurements. Evidence: E-01.
 
@@ -175,6 +177,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Progress 2026-12-16: gate run: `pip-audit` on both requirements files finds no known vulnerabilities, secret scan OK, both images linux/amd64, only the three expected placeholders, $5 budget exists with alerts, `terraform plan` read (27 to add). Left: the human reads the plan before apply.
 - [ ] **T-041** (A+B, 2 h) [AWS] Push images (B), fill placeholders, create the Secret by command, deploy, check every layer with the curl sequence  
   Requirements: FR-K-14, FR-A-14, FR-K-01, FR-K-11, FR-B-12. Acceptance: TC-K-01, TC-K-03, TC-K-04, TC-K-09 pass (SSE through the ALB arrives about 4 per second); ALB targets healthy. Evidence: E-03, E-04, E-06.
+  Progress 2026-12-16: images `hammad420/storm-api:1.1` and `storm-board:1.1` pushed (linux/amd64, uid 10001); placeholders filled in a copy outside the repo; Secret created by the human (host key and admin hash); all pods Running, both ALB targets healthy, HPA 2 pods at 1% CPU. Through the ALB: `/api/health`, `/play`, `/admin`, `/lite`, `/info`, `/qr.svg`, `/healthz` answer 200; `/board` and `/board?key=` redirect to `/admin`; `/events` and `/host/start` answer 403 without a session; 3 labeled bots for 20 s: 332 taps, 0 errors, 0 429, client median 390 ms (mostly network from Pakistan). Not run yet: TC-K-09 SSE rate (needs an admin session), TC-K-03 and TC-K-04 by their exact steps.
 
 ### M5 First game on AWS  (owner A+B, day 3)
 
