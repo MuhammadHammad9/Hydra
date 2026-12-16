@@ -200,6 +200,9 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 
   // ---- render ---------------------------------------------------------------------------------
   function render(s) {
+    // Snapshots are monotonic in now: ignore an older one (9.4). A jump back of more than 5 s is
+    // a restarted board on another node with its own clock, so that one is taken.
+    if (snap && s.now < snap.now && s.now > snap.now - 5) return;
     snap = s;
     var chip = $("chip"); text(chip, s.phase.toUpperCase()); chip.className = "chip " + s.phase;
     text($("timer"), fmt(s.time_left));
@@ -259,7 +262,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
       el.className = "pod " + p.state + (heat > 0.6 ? " hot" : "");
       el.style.setProperty("--heat", heat.toFixed(2));
       el.firstChild.nodeValue = shortPod(p.name);
-      var label = p.state === "ready" ? (p.rps > 0 ? p.rps + "/s" : "idle") : p.state === "starting" ? "starting" : p.state === "pending" ? "Pending" : "gone";
+      var label = p.state === "ready" ? (p.rps > 0 ? Math.max(1, Math.round(p.rps)) + "/s" : "idle") : p.state === "starting" ? "starting" : p.state === "pending" ? "Pending" : "gone";
       text(el.lastChild, label);
       el.title = p.reason || p.name;
       var grid = colEls[k].lastChild;
@@ -397,7 +400,10 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var k = e.key.toLowerCase();
-    if (k === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+    if (k === "f") {
+      var req = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      if (req && req.catch) req.catch(function () {}); // refused (not allowed in this frame): stay windowed
+    }
     if (k === "h" && key) $("host").hidden = !$("host").hidden;
   });
 

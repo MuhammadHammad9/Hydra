@@ -388,12 +388,15 @@ def test_tc_b_07_host_actions(mod, make_board):
         assert started == {"round": 1, "seconds": 150}
         assert run_in(b.r.exists, "storm:score") == 0  # scores cleared
         assert c.get("/lite").json()["phase"] in ("lobby", "warmup")  # next snapshot tick may lag
-        assert (
-            c.post(f"/host/start?key={KEY}").json()["round"] == 2
-        )  # a second Start is a new round
+        again = c.post(f"/host/start?key={KEY}")  # 4.2: no Start while a round runs (D-054)
+        assert (again.status_code, again.json()["detail"]) == (
+            409,
+            "A round is already running; press Reset round first",
+        )
         assert c.post(f"/host/reset?key={KEY}").json() == {"reset": True}
         assert run_in(b.r.hlen, "storm:players") == 1  # reset keeps players
         assert b.game.phase(time.time()) == "lobby"
+        assert c.post(f"/host/start?key={KEY}").json()["round"] == 2  # Start again from LOBBY
         assert c.post(f"/host/reset-players?key={KEY}").json() == {"reset": True, "players": 0}
         assert run_in(b.r.hlen, "storm:players") == 0
 
@@ -402,11 +405,15 @@ def test_tc_b_07_two_near_simultaneous_starts_are_consistent(mod, make_board):
     b = make_board()
 
     async def scenario():
-        return await asyncio.gather(b.start_round(1000.0), b.start_round(1000.0))
+        return await asyncio.gather(
+            b.start_round(1000.0), b.start_round(1000.0), return_exceptions=True
+        )
 
-    first, second = run(scenario())
-    assert sorted([first["round"], second["round"]]) == [1, 2]
-    assert b.game.round == 2 and run(b.r.get("storm:round_id")) == "2"
+    results = run(scenario())
+    started = [r for r in results if isinstance(r, dict)]
+    refused = [r for r in results if isinstance(r, mod.HTTPException)]
+    assert started == [{"round": 1, "seconds": 150}] and [r.status_code for r in refused] == [409]
+    assert b.game.round == 1 and run(b.r.get("storm:round_id")) == "1"
 
 
 def test_fr_h_07_dockerfile_turns_the_access_log_off():
@@ -656,3 +663,97 @@ def test_pages_are_served_once_built(mod, make_board):
     with client_for(mod, b) as c:
         assert c.get("/play").status_code == 200 and "<title>" in c.get("/play").text
         assert c.get("/board").status_code == 200
+
+
+# ---- fixes on the bug-free branch -----------------------------------------------------------
+
+
+def test_fr_b_09_leaderboard_hides_scores_of_removed_players(make_board):
+    """After Reset players an API pod may score a deleted player for 30 s: never show a '?' row."""
+    b = make_board()
+
+    async def scenario():
+        for i in range(6):
+            rec = {"name": f"P{i}", "color": "#111111", "bot": False}
+            await b.r.hset("storm:players", f"p{i}", json.dumps(rec))
+            await b.r.zadd("storm:score", {f"p{i}": 10 + i})
+        await b.r.zadd("storm:score", {"ghost1": 999, "ghost2": 998})  # no player record
+        await b.refresh_players()
+
+    run(scenario())
+    assert [r["name"] for r in b.leaders] == ["P5", "P4", "P3", "P2", "P1"]
+    assert all(r["name"] != "?" for r in b.leaders)
+
+
+def test_unexpected_error_is_one_json_500_and_never_reraised(mod, make_board, monkeypatch, caplog):
+    b = make_board()
+
+    def boom():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(b, "lite", boom)
+    caplog.set_level(logging.INFO)
+    # raise_server_exceptions stays on: an error re-raised to the server would fail this test.
+    with TestClient(mod.create_app(b)) as c:
+        resp = c.get("/lite")
+    assert (resp.status_code, resp.json()) == (500, {"detail": "Internal error"})
+    assert resp.headers["cache-control"] == "no-store"
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert errors == ["unexpected error: RuntimeError"]
+
+
+def test_background_errors_log_once_per_outage(make_board, caplog):
+    b = make_board()
+    caplog.set_level(logging.INFO, logger="storm.board")
+    for _ in range(5):
+        b.log_error("player refresh", "ConnectionError")
+    b.log_error("player refresh", None)
+    b.log_error("player refresh", None)
+    lines = [r.getMessage() for r in caplog.records if r.name == "storm.board"]
+    assert lines == ["player refresh failed: ConnectionError", "player refresh recovered"]
+
+
+def test_d_050_default_instance_type_and_cost(mod):
+    s = mod.load_settings({"HOST_KEY": "k"})
+    assert s.instance_type == "t3.small"
+    assert s.cost_per_hour == 0.10
+
+
+def test_d_055_board_image_limits_graceful_shutdown():
+    import pathlib
+
+    docker = (pathlib.Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
+    assert '"--timeout-graceful-shutdown", "3"' in docker  # open /events would block SIGTERM
+
+
+def _run_middleware(mod, path, inner):
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    scope = {"type": "http", "path": path, "method": "GET", "headers": []}
+    asyncio.run(mod.CatchAllMiddleware(inner)(scope, receive, send))
+    return sent
+
+
+def test_d_055_stream_cancelled_at_shutdown_ends_quietly(mod, caplog):
+    async def stream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"data: {}\n\n", "more_body": True})
+        raise asyncio.CancelledError  # what uvicorn does after --timeout-graceful-shutdown
+
+    sent = _run_middleware(mod, "/events", stream)
+    assert sent[-1] == {"type": "http.response.body", "body": b"", "more_body": False}
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_d_055_other_cancellations_still_propagate(mod):
+    async def handler(scope, receive, send):
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        _run_middleware(mod, "/lite", handler)
