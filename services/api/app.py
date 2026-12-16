@@ -5,6 +5,7 @@ thread pool; `GET /api/health` is `async def` so the event loop answers it while
 Nothing is logged per request (FR-A-13).
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -39,6 +40,7 @@ MAX_BODY_BYTES = 1024
 PLAYER_CACHE_SECONDS = 30.0
 EVENT_VERSION = 1
 SWITCH_INTERVAL = 0.0005  # seconds; see D-045
+BURN_CHUNK = b"\0" * 65536  # one SHA-256 of 64 KB is about 50 microseconds of CPU (D-051)
 
 
 @dataclass(frozen=True)
@@ -100,18 +102,18 @@ class TimingBodyLimitMiddleware:
             return
         scope.setdefault("state", {})["t0"] = time.perf_counter()
 
+        started = False
+
         async def send_no_store(message):
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 headers = list(message.get("headers", []))
                 if not any(k.lower() == b"cache-control" for k, _ in headers):
                     headers.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": headers}
-            if message["type"] == "http.response.start":
-                nonlocal started
-                started = True
             await send(message)
 
-        started = False
         too_big = False
         length = dict(scope["headers"]).get(b"content-length")
         if length is not None:
@@ -192,14 +194,19 @@ async def unexpected_error(_request: Request, exc: Exception):
     return internal_error()
 
 
-def burn_cpu(ms: float) -> float:
-    """Spin for `ms` of this thread's CPU time, so every tap costs the same CPU (D-011)."""
+def burn_cpu(ms: float) -> bytes:
+    """Spend `ms` of this thread's CPU time, so every tap costs the same CPU (D-011).
+
+    The loop still runs on `time.thread_time()`, but the work is SHA-256 hashing, which releases
+    the GIL for buffers this large. The event loop thread therefore gets the GIL at once and
+    `/api/health` stays fast while every worker thread burns (FR-A-01, D-051). A pure-Python spin
+    held the GIL and made health wait 20 to 700 ms behind 40 busy threads.
+    """
     end = time.thread_time() + ms / 1000.0
-    x = 0.0
+    digest = b""
     while time.thread_time() < end:
-        for _ in range(2000):
-            x = x * 1.0000001 + 1.0
-    return x
+        digest = hashlib.sha256(BURN_CHUNK).digest()
+    return digest
 
 
 def _epoch_second() -> int:
