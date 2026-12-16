@@ -54,5 +54,5 @@ The project folder contains a space, so quote every path.
 - One task per session. Start a fresh session after each milestone.
 - Claude Code asks before `terraform apply`, `terraform destroy`, `kubectl apply`, `docker push`, `git push` and any `aws` command. Read the command before you say yes.
 - Never give Claude Code your AWS keys. You run the AWS commands and paste results with secrets removed.
-- The stack costs money only while it exists (about $0.14 per hour with one worker, an estimate). Every AWS session ends with `terraform destroy` and the empty-list checks.
+- The stack costs money only while it exists (about $0.10 per hour with one worker on `t3.small` in `us-east-1`, an estimate, D-053). Every AWS session ends with `terraform destroy` and the empty-list checks.
 - The repository is **public** (D-048). Never commit AWS keys, the host key, `*.pem`, Terraform state or tfvars, or a kubeconfig. Account ids, bucket names and IP addresses stay out of tracked files and published screenshots.

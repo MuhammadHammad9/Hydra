@@ -18,8 +18,8 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 
 - Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
 - Current task: human approval for image push and apply; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
-- Last updated: 2026-12-16 (local stack verified on Docker, disk image moved to E:, pre-deploy review fixed; next is the human's `terraform.tfvars` and `terraform plan`)
-- Open questions for the humans: Q-01 AWS account type and region, Q-02 image registry, Q-03 deadline and video length, Q-04 course container tool, Q-05 project name, Q-06 public repository rule (PRD 20.2). Defaults apply until answered (see Open questions below).
+- Last updated: 2026-12-16 (bug-fix pass on branch `claude/bug-free-prototype`, not merged to `main`: D-051 to D-055; 159 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass, see `progress.md`)
+- Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038; whether to merge the bug-fix branch.
 
 ## Roadmap at a glance
 
@@ -264,7 +264,7 @@ Defaults apply until a human answers; Claude records the assumption and does not
 
 | ID | Question | Default used | Settled in |
 |---|---|---|---|
-| Q-01 | AWS account type and region | Personal account, `ap-south-1` | T-003 |
+| Q-01 | AWS account type and region | Personal account; region `us-east-1` (D-049, replaced the `ap-south-1` default) | T-003 |
 | Q-02 | Docker Hub or GHCR | Docker Hub, public | T-003 |
 | Q-03 | Deadline, report format, video length | 3-day plan, 7 minute video | T-003 |
 | Q-04 | Course container unit tool | Not required; k3s justified in D-003 | T-003 |
@@ -282,7 +282,7 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 |---|---|---|---|---|
 | 2026-12-16 | Terraform plan resource count (expect 27; 24 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
 |  | Time from `apply` to second node Ready |  |  | T-024 |
-|  | Cost rate with 1 worker ($/h, expect about 0.14 to 0.15) |  |  | T-024 |
+|  | Cost rate with 1 worker ($/h, expect about 0.10 for `t3.small`, D-053) |  |  | T-024 |
 |  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
 |  | Normal tap on an idle pod (ms, target 50 to 80) |  |  | T-051 |
 |  | End-to-end dot delay (s, target under 1.5) |  |  | T-051 |
@@ -362,6 +362,11 @@ Infra review notes for the human (2026-12-15), not yet acted on:
 
 Dependency audit (2026-12-15, T-043, needs a human decision):
 - A full-resolve `pip-audit` found 6 advisories in the transitive `starlette 0.41.3` (via `fastapi==0.115.6`). The human chose to bump; D-047 pins `fastapi==0.168.1` and `starlette==1.10.0`; the audit is now clean and all tests pass. Images rebuilt and tested locally on 2026-12-16; size measure still open (T-013, T-038).
+Bug-fix pass (2026-12-16, branch claude/bug-free-prototype, not merged to main):
+- Fixed and recorded: TC-A-01 failed 7 of 7 runs (GIL held by burn_cpu, D-051); phones left the game on an empty player list (D-052); board defaults said t3.medium and $0.14 (D-053); Start restarted a live round (D-054); the board never exited on SIGTERM while a projector was connected (D-055); ghost "?" rows after Reset players; repeated error log lines; tracebacks from the catch-all handler; phone power-up stuck after a 5xx.
+- Still [D] until the live stack: health latency on the 500m pod (T-051), reconnect time on the pod (T-063).
+- The browser checks were run with Playwright scripts kept outside the repo (S-02 is still the backlog item for committed UI tests).
+
 ```
 
 ## Changes to this plan
@@ -369,3 +374,4 @@ Dependency audit (2026-12-15, T-043, needs a human decision):
 Add or reorder tasks only with a line here and, if the scope changes, a decision record. Do not delete tasks; mark them `[~] skipped: reason`.
 
 - 2026-12-15: expanded from the kit's 36 tasks and 44 task-hours to 43 tasks. Added T-039 (UI and accessibility pass), T-043 (pre-deploy gate), T-063 (resilience runs), T-071 (supporting security checks, split from T-070), T-083 (viva crib), T-084 (demo-day readiness), T-093 (hand-in package). Reason: the kit's plan left 4 FR, 35 NFR, 8 TC, 5 goals, 18 risks and 21 evidence items uncited. Existing task ids, owners and order are unchanged. Hours: T-070 cut from 2.5 to 1.5 because T-071 takes the rest.
+- 2026-12-16: no tasks added or reordered. Bug-fix pass on a separate branch; status lines and Handover updated; decisions D-051 to D-055 written.

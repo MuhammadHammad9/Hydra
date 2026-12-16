@@ -40,7 +40,7 @@ The HPA works on CPU averaged over time, then needs time to start pods (the capa
 ### Q3. Why were some pods Pending?
 Each API pod requests 250m CPU. When the nodes' CPU is fully reserved the scheduler has nowhere to place new pods. Only a new machine fixes that, so Pending is the visible proof that pod scaling has a ceiling.
 - Evidence: E-07 (Pending pods screenshot), TC-L-06, `k8s/20-api.yaml` (requests 250m, limit 500m).
-- Status: **[M]** (ch 15.1 estimates about 3.6 vCPU usable on two `t3.medium`). Pending pods seen: not measured yet (T-061).
+- Status: **[M]** (ch 15.1 estimates about 3.6 vCPU usable on two 2-vCPU nodes; the nodes are `t3.small`, D-050). Pending pods seen: not measured yet (T-061).
 
 ### Q4. What is the difference between the HPA and the Auto Scaling Group?
 The HPA changes the number of pod replicas (target 50 percent CPU, 2 to 10 pods, D-012) and reacts in seconds. The ASG changes the number of EC2 workers (min 1, max 3 in `infra/main.tf`, target tracking at 60 percent CPU, D-013) and reacts in minutes. The first reads metrics-server; the second reads CloudWatch.

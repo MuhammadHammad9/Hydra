@@ -1,6 +1,6 @@
 # docker-compose.yml: local Tap Storm for testing (T-037, PRD 10.8). Not used on AWS.
 #
-# Run (needs Docker Desktop running; NOT yet run on this laptop, see plan.md T-037):
+# Run (needs Docker Desktop running; run on the laptop 2026-12-16, see plan.md T-037):
 #
 #   PowerShell, from the project folder (the path has a space, so quote it):
 #     Set-Location "E:\Cloud Project"

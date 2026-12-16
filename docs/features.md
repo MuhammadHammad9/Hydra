@@ -193,7 +193,7 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 | NFR-MT-04 | ruff format and check; `node --check` on page JavaScript | T-001 | `verify.sh` |
 | NFR-MT-05 | Builds on Windows, macOS and Linux with the Appendix H commands | T-001, T-002, T-037 | TC-E-01 |
 | NFR-MT-06 | `terraform fmt -check`, `validate`, manifest validation pass | T-020, T-040 | `verify.sh` |
-| NFR-CO-01 | Running cost about $0.14 per hour with 1 worker, at most $0.24 with 3 | T-024, T-091 | TC-I-01 |
+| NFR-CO-01 | Running cost about $0.14 per hour with 1 worker, at most $0.24 with 3 (PRD figure for `t3.medium`; D-053 estimates $0.10 and $0.16 for `t3.small`) | T-024, T-091 | TC-I-01 |
 | NFR-CO-02 | Budget alarm created before the first apply | T-002 | E-05 |
 | NFR-CO-03 | Every session ends with destroy and the empty-list checks | T-024, T-042, T-092 | TC-I-09 |
 | NFR-CO-04 | Alarm emails at $5; a forgotten week costs about $24 | T-002, T-042, T-092 | E-05 |
