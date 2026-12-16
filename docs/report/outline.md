@@ -70,7 +70,7 @@ Controls (PRD 16.2), threat table (16.3), three proofs (16.4): [slot E-12], [slo
 - Rehearsal table: not run. [slot E-18]
 
 ## 9. Cost and cleanup
-Planning estimate from PRD 17.5, list prices not re-checked: about 0.14 USD per hour with one worker, about 0.24 with three (us-east-1). Measured rate: not measured. Total project cost: not measured. [slot E-05] budget alarm, [slot E-19] destroy output and empty lists, [slot E-21] Billing page.
+Planning estimate (D-053, for `t3.small` in us-east-1, list prices not re-checked): about 0.10 USD per hour with one worker, about 0.16 with three. The PRD's 0.14 and 0.24 were for `t3.medium`. Measured rate: not measured. Total project cost: not measured. [slot E-05] budget alarm, [slot E-19] destroy output and empty lists, [slot E-21] Billing page.
 
 ## 10. Limitations and future work
 PRD 3.4 and 20.3, and the table of shortcuts in `docs/viva.md` section 2: single control plane, HTTP only, one Redis without persistence, one board replica, node-wide role, public subnets, CPU-based machine scaling. Say what stayed untested at hand-in.

@@ -289,7 +289,7 @@ Known risk to say aloud: the k3s join token sits in user data and pods can read 
 | 5b | Empty-list check, Auto Scaling groups (expect `[]`) | read | `aws autoscaling describe-auto-scaling-groups --query "AutoScalingGroups[].AutoScalingGroupName"` |
 | 6 | Empty-list check, load balancers (expect `[]`) | read | `aws elbv2 describe-load-balancers --query "LoadBalancers[].LoadBalancerName"` |
 | 7 | Delete the local kubeconfig (and unset the variable) | **HUMAN** | bash `rm infra/kubeconfig.yaml; unset KUBECONFIG`; PowerShell `Remove-Item infra\kubeconfig.yaml; Remove-Item Env:KUBECONFIG` |
-| 8 | Cost check: Billing lags by hours, so look again the next day (E-21). Planning rates: about $0.14 to $0.15 per hour with 1 worker, about $0.25 per hour at 3 workers; a forgotten week about $24 | read | Console, Billing and the budget alarm |
+| 8 | Cost check: Billing lags by hours, so look again the next day (E-21). Planning rates [M] for `t3.small` in `us-east-1` (D-050, D-053): about $0.10 per hour with 1 worker, about $0.16 per hour at 3 workers; a forgotten week about $17 | read | Console, Billing and the budget alarm |
 | 9 | Rotate or delete any key that was ever shown on screen | **HUMAN** | |
 | 10 | Update `plan.md` Measurements and the evidence tracker | | |
 
@@ -307,7 +307,7 @@ Work from the outside in: cloud resource, Kubernetes, pod, application.
 |---|---|---|
 | "No valid credential sources found" | Terraform cannot see your login | `aws sts get-caller-identity`; `aws configure` or export credentials (section 2 notes) |
 | `AccessDenied` on `iam:CreateRole` | Learner Lab or limited account | Set `existing_instance_profile` and apply again (24 resources) |
-| Unsupported instance type or zone | Region lacks `t3.medium` in a zone | `instance_type = "t3a.medium"` |
+| Unsupported instance type or zone | Region lacks `t3.small` in a zone | `instance_type = "t3a.small"` (same size; set `INSTANCE_TYPE` in `k8s/40-board.yaml` to match, D-050) |
 | `BucketAlreadyExists` | Name clash | Apply again (new suffix) |
 | Key pair or security group already exists | Same `project_name` in a shared account | More unique `project_name` |
 | Destroy hangs on gateway or subnets | ALB interfaces still releasing | Wait 2 to 3 minutes, run again |

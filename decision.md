@@ -16,7 +16,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-008 | No front-end framework and no build step | Decided |
 | D-009 | Latency is measured at ASGI entry | Decided |
 | D-010 | A board restart resets the round | Decided |
-| D-011 | CPU burn uses thread CPU time | Decided |
+| D-011 | CPU burn uses thread CPU time | Decided (inner loop body changed by D-051) |
 | D-012 | HPA targets 50 percent CPU | Decided |
 | D-013 | Worker nodes scale on CPU with an Auto Scaling Group | Decided |
 | D-014 | ASG health check type is EC2 | Decided |
@@ -49,13 +49,18 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-041 | Board may list nodes (read-only) | Decided |
 | D-042 | Phones poll `/lite` every 2 seconds | Decided (confirmed D-044) |
 | D-043 | Plan coverage is checked by a script, and the kit gains a feature register | Decided |
-| D-044 | Open questions Q-01 to Q-06 settled by the plan defaults | Decided |
+| D-044 | Open questions Q-01 to Q-06 settled by the plan defaults | Decided (Q-06 superseded by D-048, Q-01 region by D-049) |
 | D-045 | The API shortens the GIL switch interval and turns off the access log | Decided (confirm in T-051) |
-| D-046 | Phone score and rank come from the phone and one stream frame, not from `/lite` | Decided |
+| D-046 | Phone score and rank come from the phone and one stream frame, not from `/lite` | Decided (empty-poll rule superseded by D-052) |
 | D-047 | fastapi 0.168.1 and starlette 1.10.0 replace fastapi 0.115.6 | Decided |
 | D-048 | The repository Hydra is public from 2026-12-15 (supersedes the Q-06 default) | Decided |
 | D-049 | Region is us-east-1; AWS access is an IAM user, pip is removed from images | Decided |
 | D-050 | Nodes are t3.small | Decided |
+| D-051 | `burn_cpu` hashes with SHA-256 so it releases the GIL | Decided (confirm on the pod in T-051) |
+| D-052 | An empty player list makes the phone probe, not leave | Decided |
+| D-053 | Board defaults follow D-050: `t3.small`, cost estimate $0.10 per hour | Decided (replace the estimate in T-024) |
+| D-054 | `/host/start` answers 409 while a round runs | Decided |
+| D-055 | The board stops within 3 s on SIGTERM even with open streams | Decided |
 
 ## The rules
 
@@ -69,7 +74,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **D-008 No front-end framework and no build step.** Each page is one HTML file with inline CSS and plain JavaScript, served by the board.
 - **D-009 Latency is measured at ASGI entry.** A pure ASGI middleware records the time when the request arrives and subtracts it when the response is ready. That value is `ms` in the event.
 - **D-010 A board restart resets the round.** Phase, clock and breach counter live in board memory only. After a restart the phase is LOBBY; players and scores stay in Redis.
-- **D-011 CPU burn uses thread CPU time.** `burn_cpu(ms)` loops until `time.thread_time()` has advanced by `ms` milliseconds.
+- **D-011 CPU burn uses thread CPU time.** `burn_cpu(ms)` loops until `time.thread_time()` has advanced by `ms` milliseconds. (D-051: the work inside the loop is SHA-256 hashing, which releases the GIL.)
 - **D-012 HPA targets 50 percent CPU.** `storm-api` scales between 2 and 10 pods at 50 percent average CPU of the request (250 m).
 - **D-013 Worker nodes scale on CPU with an Auto Scaling Group.** A target-tracking policy keeps average group CPU at 60 percent. No Cluster Autoscaler.
 - **D-014 ASG health check type is EC2.** `health_check_type = "EC2"`, grace period 300 s, instance warm-up 180 s.
@@ -185,3 +190,43 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** Half the memory of the plan (2 GiB). CPU count is unchanged, so the game's two scaling loops keep their shape, but memory headroom and burst credits are smaller; if nodes run out of memory or throttle during tuning, move to `c7i-flex.large` with a new record. PRD cost figures no longer apply; `COST_PER_HOUR` must be measured.
 - **Status.** Decided.
 - **Date and task.** 2026-12-16, T-022.
+
+### D-051 `burn_cpu` hashes with SHA-256 so it releases the GIL
+- **Decision.** `burn_cpu(ms)` still loops until `time.thread_time()` has advanced by `ms` (D-011), but each turn of the loop is `hashlib.sha256` over a 64 KB buffer instead of the pure-Python arithmetic of PRD 9.3. CPython releases the GIL while it hashes a buffer this large.
+- **Alternatives considered.** Keep the PRD loop and relax TC-A-01 (weakens FR-A-01, a Must). Cap the thread pool or put the burn behind a semaphore (changes the queueing the game is tuned on). Move health to its own process or port (more moving parts, and the probes would no longer test the serving process).
+- **Why.** The PRD loop holds the GIL. With 40 threads burning, the event loop that answers `/api/health` waited 18 to 694 ms behind them (measured 2026-12-16 on a 4-core Linux container, with the API as a separate uvicorn process, so not a test artefact); TC-A-01 failed 7 of 7 runs, and on a 500m pod a slow health answer risks failed readiness probes under load (R-10). With the hashing loop the same measurement gave 3 to 21 ms, and TC-A-01 passed 8 of 8 runs. D-045's switch interval was not enough on its own.
+- **Consequence and trade-off.** Every tap still costs exactly `WORK_MS` of the thread's CPU, so the HPA signal and the game tuning do not change: on the pod the 500m CFS limit binds long before the GIL did. On a machine without a CPU cap, the threads of one process can now use more than one core. The PRD 9.3 snippet and the PDF still show the old loop; `docs/prd/` is not edited without approval, so this record is the override. The health latency on the pod is re-measured in T-051 (NFR-PF-01).
+- **Status.** Decided (confirm on the pod in T-051).
+- **Date and task.** 2026-12-16, bug-fix pass (branch `claude/bug-free-prototype`), FR-A-01, TC-A-01.
+
+### D-052 An empty player list makes the phone probe, not leave
+- **Decision.** Supersedes the last sentence of D-046. When `/lite` shows `players` 0 for two polls in a row (more than 5 s after joining), the phone sends one probe tap to `/api/fire` and shows P5 only if the API answers 403; it probes again about every 32 s while the list stays empty. While the API is marked down the phone also sends one probe per poll. Network errors and 5xx answers from `/api/fire` and `/api/power` count toward the API outage streak, `/lite` failures toward the board streak; either streak shows the offline banner after 10 s (9.5).
+- **Alternatives considered.** Keep D-046 (two empty polls remove the player). Add an endpoint that checks a player id without side effects (a contract change for the API).
+- **Why.** An empty list does not prove a reset: a restarted board that cannot reach Redis also reports 0 players, and D-046 would then throw every phone out of a running game. The 403 from the API is the certain signal (FR-P-11). A probe is a real tap, but empty lists only happen in the lobby after Reset players, and Start deletes `storm:score`, so a probe never changes a round's result.
+- **Consequence and trade-off.** After Reset players a phone can take up to about 30 s to show P5, because each API pod caches known players for 30 s (FR-A-11). The board no longer shows those cached taps as `?` rows (only scores of players that still exist reach the leaderboard).
+- **Status.** Decided.
+- **Date and task.** 2026-12-16, bug-fix pass, FR-P-11.
+
+### D-053 Board defaults follow D-050: `t3.small`, cost estimate $0.10 per hour
+- **Decision.** The board's `INSTANCE_TYPE` default is `t3.small` and `k8s/40-board.yaml` sets it; `COST_PER_HOUR` defaults to 0.10 in the code and the manifest.
+- **Alternatives considered.** Keep 0.14 (the PRD's figure for 2 x `t3.medium` in `ap-south-1`) until T-024 measures the real rate.
+- **Why.** After D-049 and D-050 the board still reported `t3.medium` in every saved result and a cost rate for the wrong region and size. The estimate [M] for `us-east-1` on-demand: 2 x `t3.small` $0.042, ALB about $0.031 with one LCU, 4 public IPv4 addresses $0.020, 40 GB gp3 $0.004, about $0.10 per hour with one worker and about $0.16 with three.
+- **Consequence and trade-off.** The cost shown on the board is still an estimate, not a measurement; T-024 writes the measured rate to Measurements and the manifest value is replaced then. A manifest test now fails if the board's region or instance type differs from `infra/variables.tf`.
+- **Status.** Decided (replace the estimate in T-024).
+- **Date and task.** 2026-12-16, bug-fix pass.
+
+### D-054 `/host/start` answers 409 while a round runs
+- **Decision.** `POST /host/start` in WARMUP or BATTLE returns 409 `{"detail": "A round is already running; press Reset round first"}` and changes nothing. From LOBBY and OVER it starts a round as before.
+- **Alternatives considered.** Keep accepting Start in any phase (the earlier code, recorded as a known gap in `progress.md`); rely on the projector disabling the button.
+- **Why.** The state machine in PRD 4.2 allows Start only from LOBBY and OVER. The button is disabled in the other phases, but a second projector tab, a double click racing the next snapshot, or a curl command could restart a live round, wipe `storm:score` and hand every phone a new round id mid-battle. 409 is the code 9.2 already uses for "not in the right phase" (save before OVER).
+- **Consequence and trade-off.** PRD 9.4 lists no 409 for `/host/start`; `docs/prd/` is not edited without approval, so this record adds it. To restart a running round the host presses Reset round, then Start. Two Starts sent at the same moment now give one round and one 409 (tested).
+- **Status.** Decided.
+- **Date and task.** 2026-12-16, bug-fix pass, FR-H-01, TC-B-07.
+
+### D-055 The board stops within 3 s on SIGTERM even with open streams
+- **Decision.** The board image runs uvicorn with `--timeout-graceful-shutdown 3`. When uvicorn then cancels an `/events` stream that has already started, the catch-all middleware ends the response with an empty final body and does not log a traceback; any other cancellation still propagates.
+- **Alternatives considered.** Keep uvicorn's default (wait for every connection to close). Rely on Kubernetes sending SIGKILL after `terminationGracePeriodSeconds` (30 s).
+- **Why.** A projector keeps `/events` open for the whole game, so uvicorn's default graceful shutdown never finished: measured 2026-12-16 on the local stack, the board was still alive more than 20 s after SIGTERM, its port stayed bound, and a restarted board could not start. On the cluster every rollout or board restart (TC-U-16, NFR-AV-03) would wait the full 30 s grace period. With the flag the process exits in 3 to 4 s and the client sees a clean end of stream, then reconnects using `retry: 2000`.
+- **Consequence and trade-off.** A request that takes longer than 3 s is cut off at shutdown; the board has none besides the streams (saving to S3 is one small `PutObject`). Uvicorn still prints its own line "Cancel 1 running task(s)". The 4 s reconnect limit of TC-U-16 is to be timed on the pod in T-063.
+- **Status.** Decided.
+- **Date and task.** 2026-12-16, bug-fix pass, NFR-AV-03, TC-U-16.
