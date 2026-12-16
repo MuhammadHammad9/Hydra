@@ -4,10 +4,11 @@
 terraform {
   required_version = ">= 1.5"
   required_providers {
-    aws    = { source = "hashicorp/aws", version = "~> 5.0" }
-    tls    = { source = "hashicorp/tls", version = "~> 4.0" }
-    local  = { source = "hashicorp/local", version = "~> 2.5" }
-    random = { source = "hashicorp/random", version = "~> 3.6" }
+    aws     = { source = "hashicorp/aws", version = "~> 5.0" }
+    tls     = { source = "hashicorp/tls", version = "~> 4.0" }
+    local   = { source = "hashicorp/local", version = "~> 2.5" }
+    random  = { source = "hashicorp/random", version = "~> 3.6" }
+    archive = { source = "hashicorp/archive", version = "~> 2.4" }
   }
 }
 
@@ -48,6 +49,8 @@ locals {
   # Learner Lab cannot create IAM roles: pass its existing profile instead.
   create_iam       = var.existing_instance_profile == ""
   instance_profile = local.create_iam ? aws_iam_instance_profile.nodes[0].name : var.existing_instance_profile
+  # D-060: the season Lambda needs its own role, so Learner Lab (no IAM) skips it.
+  season = local.create_iam && var.enable_season_lambda ? 1 : 0
 }
 
 # ---------------------------------------------------------------- network (Week 5)
@@ -383,4 +386,109 @@ resource "aws_autoscaling_policy" "agents_cpu" {
     }
     target_value = 60
   }
+}
+
+# ---------------------------------------------------------------- season leaderboard (Week 7, Lab 7; D-060)
+# S3 runs a Lambda function each time the board saves a round to results/. The function
+# keeps season/season.json up to date. Its role can read results/ and season/ and write season/ only.
+data "aws_caller_identity" "me" {}
+
+data "archive_file" "season" {
+  type        = "zip"
+  source_file = "${path.module}/../services/season/season.py"
+  output_path = "${path.module}/.build/season.zip"
+}
+
+resource "aws_cloudwatch_log_group" "season" {
+  count             = local.season
+  name              = "/aws/lambda/${var.project_name}-season"
+  retention_in_days = 7
+}
+
+resource "aws_iam_role" "season" {
+  count = local.season
+  name  = "${var.project_name}-season-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "season" {
+  count = local.season
+  name  = "season-leaderboard"
+  role  = aws_iam_role.season[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadRoundsAndSeason"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["${aws_s3_bucket.results.arn}/results/*", "${aws_s3_bucket.results.arn}/season/*"]
+      },
+      {
+        Sid      = "WriteSeason"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = "${aws_s3_bucket.results.arn}/season/*"
+      },
+      {
+        # S3 answers 404 (NoSuchKey) for a missing season file only when the caller may list
+        # the bucket; otherwise 403. A prefix condition does not apply to GetObject, so none here.
+        Sid      = "ListResultsBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = aws_s3_bucket.results.arn
+      },
+      {
+        Sid      = "WriteOwnLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.season[0].arn}:*"
+      },
+    ]
+  })
+}
+
+resource "aws_lambda_function" "season" {
+  count            = local.season
+  function_name    = "${var.project_name}-season"
+  role             = aws_iam_role.season[0].arn
+  runtime          = "python3.12"
+  handler          = "season.handler"
+  filename         = data.archive_file.season.output_path
+  source_code_hash = data.archive_file.season.output_base64sha256
+  memory_size      = 128
+  timeout          = 15
+  environment {
+    variables = { SEASON_KEY = "season/season.json" }
+  }
+  depends_on = [aws_cloudwatch_log_group.season, aws_iam_role_policy.season]
+}
+
+resource "aws_lambda_permission" "season_s3" {
+  count          = local.season
+  statement_id   = "AllowResultsBucket"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.season[0].function_name
+  principal      = "s3.amazonaws.com"
+  source_arn     = aws_s3_bucket.results.arn
+  source_account = data.aws_caller_identity.me.account_id
+}
+
+resource "aws_s3_bucket_notification" "season" {
+  count  = local.season
+  bucket = aws_s3_bucket.results.id
+  lambda_function {
+    lambda_function_arn = aws_lambda_function.season[0].arn
+    events              = ["s3:ObjectCreated:*"]
+    filter_prefix       = "results/round-"
+    filter_suffix       = ".json"
+  }
+  depends_on = [aws_lambda_permission.season_s3]
 }

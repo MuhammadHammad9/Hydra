@@ -43,3 +43,9 @@ variable "existing_instance_profile" {
   type        = string
   default     = ""
 }
+
+variable "enable_season_lambda" {
+  description = "D-060: run a Lambda function on each saved round that updates season/season.json. Needs IAM (off in Learner Lab)."
+  type        = bool
+  default     = true
+}

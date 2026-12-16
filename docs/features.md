@@ -102,7 +102,7 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 
 | ID | Feature | Requirements | Built in | Proven by |
 |---|---|---|---|---|
-| F-I01 | One `terraform apply` creates every resource (27, or 24 with an existing profile) | FR-I-01 | T-024 | TC-I-01 |
+| F-I01 | One `terraform apply` creates every resource (33 with the season Lambda of D-060, 27 without it, 24 with an existing profile) | FR-I-01 | T-024 | TC-I-01 |
 | F-I02 | Availability zones chosen only from those offering the instance type | FR-I-02 | T-020, T-024 | TC-I-02 |
 | F-I03 | Security-group layering: port 80 only from the ALB, 22 and 6443 only from one /32 | FR-I-03 | T-021 | TC-I-03 |
 | F-I04 | IMDSv2 required with hop limit 2 on every instance | FR-I-04 | T-022 | TC-I-04 |

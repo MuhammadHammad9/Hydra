@@ -40,7 +40,7 @@ Do these in order. Stop at the first failure.
 | 3 | Your IP is current (it changes between networks) | read | `curl -4 ifconfig.me`, compare with `my_ip_cidr` |
 | 4 | Format and validate | read | `terraform -chdir=infra init` then `terraform -chdir=infra fmt -check` then `terraform -chdir=infra validate` |
 | 5 | Plan, saved | read (no change) | `terraform -chdir=infra plan -out tfplan` |
-| 6 | **A human reads the plan.** Expect 27 resources to add (24 with an existing profile); no wildcards in IAM; ports 22 and 6443 only from your `/32`; no NAT gateway | HUMAN | read the output |
+| 6 | **A human reads the plan.** Expect 33 resources to add (27, plus 6 for the season Lambda of D-060; 24 with an existing profile); no wildcards in IAM; ports 22 and 6443 only from your `/32`; no NAT gateway | HUMAN | read the output |
 | 7 | Apply the saved plan | **HUMAN** | `terraform -chdir=infra apply tfplan` |
 | 8 | Wait 2 to 3 minutes for k3s to start on server and first worker | | |
 | 9 | Fix key file permissions (Windows; `file_permission = 0400` does nothing on NTFS) | **HUMAN** (local file change) | PowerShell, in `infra`: `icacls .\<KEY>.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"`. Linux or macOS: `chmod 600 <KEY>.pem` |
@@ -282,6 +282,20 @@ Supporting checks (T-071). `<SG_NODES>` is found by the first command; save outp
 | TC-S-10 dependency audit | the two `pip-audit` lines of the pre-deploy gate (section 3) | read | no known vulnerabilities, or a logged exception | E-17 |
 
 Known risk to say aloud: the k3s join token sits in user data and pods can read it through the instance metadata service (hop limit 2). Recorded as T12 and S-07; not fixed.
+
+## 8B. Season leaderboard Lambda (T-045, D-060)
+
+Adds 6 resources. Apply them on their own with `-target` so the run does not undo the ASG pin (section 4) or drop the second admin /32 (D-059).
+
+| # | Step | Who | Command |
+|---|---|---|---|
+| 1 | Plan only the season resources; expect `6 to add, 0 to change, 0 to destroy` | read | `terraform -chdir=infra plan -target=aws_s3_bucket_notification.season -out=season.tfplan` |
+| 2 | Apply that plan. If it fails once with "role cannot be assumed", IAM has not spread yet: wait 10 s and run steps 1 and 2 again | **HUMAN** | `terraform -chdir=infra apply season.tfplan` |
+| 3 | Finish a round, press Save to S3 on the admin console, wait 10 s, read the season file | **HUMAN** (reads S3) | `aws s3 cp s3://<BUCKET>/season/season.json -` |
+| 4 | Read the function log (one line per round, no player id) | read | `aws logs tail /aws/lambda/<PROJECT_NAME>-season --since 10m` |
+| 5 | Least privilege: the function may not write `results/` (expect `implicitDeny`) | read | `aws iam simulate-principal-policy --policy-source-arn <SEASON_ROLE_ARN> --action-names s3:PutObject --resource-arns arn:aws:s3:::<BUCKET>/results/x.json --query "EvaluationResults[].EvalDecision"` |
+
+`terraform destroy` removes the function, its role and its log group with the rest of the stack; check with `aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<PROJECT_NAME>-season --query "logGroups[].logGroupName"` (expect `[]`). A full `apply` later needs the `-var extra_admin_cidr=...` of D-059 and puts the ASG max back to 3.
 
 ## 9. End of session: destroy and empty lists
 

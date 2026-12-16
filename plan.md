@@ -107,7 +107,7 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 - [ ] **T-023** (A, 1 h) [AWS] Terraform: launch template, Auto Scaling Group, target-tracking policy, outputs  
   Requirements: FR-I-05, FR-I-06, FR-I-10. Acceptance: TC-I-05 and TC-I-08 pass; one `agent-i-...` node Ready. Evidence: E-02.
   Progress 2026-12-16: applied; one `agent-i-...` node Ready next to the server within about a minute (k3s v1.37.3+k3s1), ASG and CPU policy created. TC-I-05 and TC-I-08 not run by their exact steps.
-- [ ] **T-024** (A, 1 h) [AWS] Run the full cycle once: plan (27 resources), apply, connect kubectl, destroy, empty-list checks  
+- [ ] **T-024** (A, 1 h) [AWS] Run the full cycle once: plan (33 resources with the season Lambda of D-060, 27 without), apply, connect kubectl, destroy, empty-list checks  
   Requirements: FR-I-01, FR-I-12, NFR-CO-01, NFR-CO-03, G6, G7, R-15. Acceptance: the real time M2 took is compared with its 5 h estimate (more than twice means start dropping items per the contingency list); TC-I-01, TC-I-02 (subnet zones come from the offerings lookup) and TC-I-09 pass; plan count, apply time and cost rate written to Measurements. Evidence: E-01.
 
 ### M3 Board, pages, bots, local compose  (owner B and A, day 2)
@@ -156,6 +156,10 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 - [x] **T-044** (A+B, 4 h) Admin login and console, admin controls, game layer on both pages (asked for by the humans on 2026-12-16; D-056, D-057, D-058)  
   Requirements: FR-H-01, FR-H-05, FR-H-06, FR-H-08, FR-S-03, FR-P-04, FR-P-09, FR-B-04, FR-B-09, FR-G-13, NFR-SC-05, NFR-UX-04. Acceptance: the D-056, D-057 and D-058 tests pass with the rest of `pytest`; `/board`, `/events` and `/host/*` refuse a caller without a session (TC-S-03 locally); `?key=` is refused; the login locks a client after 5 failures; a removed player's next tap gets 403; joining is refused while locked; snapshot under 8 KB with feed, wall and awards; no player id in `/lite` or the snapshot; local stack run in a browser: login, projector redirect, lobby wall, countdown, rank on the phone, result card with awards; no scroll at 1920x1080, 1280x720 and 320x568; the code-reviewer subagent has no blocking findings.
   Done 2026-12-16 (branch `claude/gracious-wozniak-mqbr94`, local only): 203 tests pass (D-056 to D-058 included), ruff, manifest validation, plan coverage and the secret scan pass. Browser run on a local stack (Redis, 2 API replicas, board, nginx): 36 of 36 checks pass (login and lockout message, `/board` redirect, cookie HttpOnly and SameSite=Strict, lobby QR and wall, join lock, announcement on both pages, countdown, live rank and gap, Remove sends the phone to P5 at once, result card with podium and awards, feed callouts, admin log, logout; no scroll at 1920x1080, 1280x720 and 320x568). Board image builds for linux/amd64, runs as uid 10001 and refuses to start without the hash. code-reviewer: no blocking findings; its should-fix items are fixed (non-ASCII cookie, CSRF token or password gave 500, now refused; wrong `X-Host-Key` guesses now count toward the login limits, checked live: 403 five times, then 429; the board refuses the published compose hash with `K8S_MODE=on`; the secret scan matches only full hashes and allows only the documented local one). Not run: a real phone, the ALB and the cluster (T-041, T-050).
+
+- [ ] **T-045** (A+B, 2 h) [AWS] Season leaderboard: S3-triggered Lambda updates `season/season.json` from each saved round (D-060; course alignment idea 1, week 7th and Lab 7)  
+  Requirements: FR-R-01, FR-R-02, FR-S-01, G5. Acceptance: the 17 tests in `services/season/tests` pass; `terraform validate` passes and a plan shows 6 to add for the season resources; after a targeted apply, Save to S3 on a finished round makes `season/season.json` appear within 10 s with `rounds` 1; the function log has one line per round and no player id; the role cannot write `results/` (an `aws s3 cp` with the function's policy simulated or `iam simulate-principal-policy` shows deny).
+  Progress 2026-12-16: handler, 17 tests (pass), Terraform (log group, role, policy, function, permission, bucket notification) and lock file written; `terraform validate` passes; `terraform plan` read-only: 6 to add for the season resources. infra-checker: one blocking finding fixed (a prefix condition on `ListBucket` would have turned a missing season file into 403); code-reviewer: no blocking findings, should-fix items fixed (bad or old season files, a second save of one round, MVP rule, wins tally). Not applied; the new `hashicorp/archive` provider needs the humans' yes.
 
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
@@ -289,7 +293,7 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 
 | When | What | Value | How measured | Task |
 |---|---|---|---|---|
-| 2026-12-16 | Terraform plan resource count (expect 27; 24 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
+| 2026-12-16 | Terraform plan resource count (expect 27 before D-060, 33 after; 24 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
 |  | Time from `apply` to second node Ready |  |  | T-024 |
 |  | Cost rate with 1 worker ($/h, expect about 0.10 for `t3.small`, D-053) |  |  | T-024 |
 |  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
@@ -336,7 +340,7 @@ Name each file with its id. Status: have, missing, or n/a with a reason.
 
 | ID | Evidence | Produced in | Status |
 |---|---|---|---|
-| E-01 | Terraform plan summary (27 to add) | T-024 |  |
+| E-01 | Terraform plan summary (33 to add with D-060) | T-024 |  |
 | E-02 | Terraform outputs | T-023 |  |
 | E-03 | Nodes ready (`kubectl get nodes -o wide`) | T-041 |  |
 | E-04 | Pods spread over nodes | T-041 |  |
@@ -387,3 +391,4 @@ Add or reorder tasks only with a line here and, if the scope changes, a decision
 - 2026-12-15: expanded from the kit's 36 tasks and 44 task-hours to 43 tasks. Added T-039 (UI and accessibility pass), T-043 (pre-deploy gate), T-063 (resilience runs), T-071 (supporting security checks, split from T-070), T-083 (viva crib), T-084 (demo-day readiness), T-093 (hand-in package). Reason: the kit's plan left 4 FR, 35 NFR, 8 TC, 5 goals, 18 risks and 21 evidence items uncited. Existing task ids, owners and order are unchanged. Hours: T-070 cut from 2.5 to 1.5 because T-071 takes the rest.
 - 2026-12-16: no tasks added or reordered. Bug-fix pass on a separate branch; status lines and Handover updated; decisions D-051 to D-055 written.
 - 2026-12-16: added T-044 (admin login and console, admin controls, game layer), asked for by the humans after M3; placed at the end of M3 because it changes the board and both pages. Scope change recorded in D-056 to D-058. Built on branch `claude/gracious-wozniak-mqbr94` (from `claude/bug-free-prototype`); merged to `main` on 2026-12-16 when the humans asked.
+- 2026-12-16: added T-045 (season Lambda, D-060) after the humans chose idea 1 of `docs/course-alignment.md`; placed after T-044.

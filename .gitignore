@@ -37,3 +37,6 @@ results/
 evidence/
 *.mp4
 *.mov
+
+# Lambda zip built by terraform (D-060)
+infra/.build/

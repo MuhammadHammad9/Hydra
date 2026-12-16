@@ -38,3 +38,8 @@ output "asg_name" {
   description = "Worker Auto Scaling Group (pin max_size with the AWS CLI during games)."
   value       = aws_autoscaling_group.agents.name
 }
+
+output "season_function" {
+  description = "Lambda function that updates season/season.json (empty when disabled)"
+  value       = local.season == 1 ? aws_lambda_function.season[0].function_name : ""
+}

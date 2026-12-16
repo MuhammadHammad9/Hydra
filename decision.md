@@ -65,6 +65,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-057 | Admin controls: join lock, remove a player, announcements, player list, admin log | Decided |
 | D-058 | Game layer: live rank, awards, feed, countdown, lobby wall, session tally | Decided (supersedes part of D-046) |
 | D-059 | Admin ports may allow a second /32 address | Decided |
+| D-060 | An S3-triggered Lambda keeps a season leaderboard | Decided (confirm on AWS in T-045) |
 
 ## The rules
 
@@ -266,3 +267,12 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** If the provider shares these addresses between customers, another customer can reach the two ports; the SSH key or cluster certificate is still required. A later apply without the `-var` removes the second rule.
 - **Status.** Decided.
 - **Date and task.** 2026-12-16, T-022.
+
+### D-060 An S3-triggered Lambda keeps a season leaderboard
+- **Decision.** When the board saves a round to `results/round-<id>-<epoch>.json` (D-029), S3 runs the Lambda function `<project>-season` (Python 3.12, 128 MB, 15 s, code `services/season/season.py`, standard library plus the runtime's boto3). It updates `season/season.json` in the same bucket: rounds played, wins per side, records (peak ready pods, peak requests per second, longest breach), the 10 best single-round scores, a tally of won rounds per MVP (up to 200 names; readers show the first 10), and the last 20 rounds. The MVP of a round is its best human, a labeled bot only when no human is on the board (as for the awards of D-058). It remembers the last 200 result keys and round ids (`round:<id>:<started_at>`), so a repeated S3 event or a second Save of the same round is not counted twice. A bad round file is logged and skipped; a stored season file in an older shape is merged section by section; a season file that is not JSON is kept as `season/corrupt-<epoch>.json` and a new season starts. Player names are untrusted: control characters are removed and they are cut to 40 characters, and any page that shows them must use `textContent`. Its role may `GetObject` on `results/*` and `season/*`, `PutObject` on `season/*`, `ListBucket` on the bucket (so a missing season file is 404, not 403; S3 checks this right without a prefix condition, which a `GetObject` does not carry, so the role can list key names in the bucket), and write to its own log group (7 days). Terraform adds 6 resources and the `hashicorp/archive` provider (zips the file); `enable_season_lambda` (default true) turns it off, and it is off when `existing_instance_profile` is set (Learner Lab cannot create roles).
+- **Alternatives considered.** The board computes the season itself (no serverless part; its node role would need read rights). SQS between S3 and the Lambda (idea 7 in `docs/course-alignment.md`; more parts for a handful of rounds). A container image Lambda (needs ECR).
+- **Why.** The course teaches serverless and event-driven design (week 7th, Lab 7) and the project had none. The humans chose this idea on 2026-12-16 (`docs/course-alignment.md`, idea 1). It also shows least privilege twice in one bucket: the nodes write `results/` only, the function writes `season/` only.
+- **Consequence and trade-off.** Two saves in the same second could both read the old season file and one update would be lost; saves are human clicks minutes apart, so this is accepted (S3 conditional writes would fix it if needed). Cost is inside the free tier [M]. The board does not show the season yet; it is read with `aws s3 cp`. A new provider (`hashicorp/archive` ~> 2.4, locked at 2.8.1 for windows_amd64 and linux_amd64) is a new dependency, which AGENTS.md says the humans approve; it is not applied until they do. PRD chapters 13 and Appendix B do not list these resources; this record is the override, and the plan count becomes 33 (27 + 6), 24 with an existing profile.
+- **Status.** Decided (confirm on AWS in T-045).
+- **Date and task.** 2026-12-16, T-045.
+
