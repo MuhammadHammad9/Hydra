@@ -188,6 +188,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
 - [ ] **T-050** (A+B, 2 h) [AWS] Play the first real round on AWS with phones; fix wiring problems found  
   Requirements: FR-G-01, FR-G-02, FR-G-03, FR-G-04, FR-B-04. Acceptance: TC-E-03 passes; the QR code shows the ALB address (set `PUBLIC_URL` if not). Evidence: E-07 (lobby, battle, over).
   Progress 2026-12-16: first round on AWS with 2 phones (Hammad, Hehe), 1.1 images, ASG at 1 worker. Admin login, QR join and Start worked; warm-up 45 s, battle 150 s. HPA went 2 to 4 pods about 3 s into the battle and 6 pods 15 s later; p95 peaked at 826 ms (breach counter 0.4 s), then fell to about 100 ms with 6 pods. Cloud won; 1,726 taps, peak 15.5 req/s; podium and four awards shown. Timeline: `evidence/T-050-round1-timeline.log` (5 s samples). Left: confirm the QR showed the ALB address, Save to S3, E-07 screenshots.
+  Progress 2026-12-16 (round 2): phones plus 12 labeled bots `BOT-R2-NN` at 8 taps/s with power-ups, started at warm-up. p95 rose to about 2,000 ms within 15 s of warm-up; HPA 2 to 5 to 8 pods by the end of warm-up and 10 (the maximum) 10 s into battle; no Pending pods, still 2 nodes. Players won about 20 s into the battle. Bots: 10,181 taps, 0 errors, 0 429, client p95 1,735 ms. The game is far too easy for the players at this load, which T-060 tunes (one knob at a time). Logs: `evidence/T-050-round2-*.log`.
 - [ ] **T-051** (A+B, 1 h) [AWS] Record baseline numbers: time to first scale-up, peak pods, p95 at 60 s, tap cost, health latency, dot delay, board CPU with 100 SSE clients, ALB and SSE behaviour; RBAC proofs  
   Requirements: NFR-PF-01, NFR-PF-02, NFR-PF-04, NFR-PF-08, NFR-PF-10, FR-A-13, G2. Acceptance: TC-K-08 (four `auth can-i` answers) and TC-K-12 (no per-tap log lines in `kubectl logs`) pass; all numbers in Measurements. Evidence: E-17.
 
@@ -298,6 +299,7 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 | 2026-12-16 | Time from start to first HPA scale-up (s) | about 48 from Start (3 into BATTLE) | `kubectl describe hpa` events and 5 s `/lite` samples, 2 phones, round 1 | T-051 |
 |  | Time from start to a new ready pod (s, target 25 to 60) |  |  | T-051 |
 |  | Peak pods in Run A |  |  | T-060 |
+| 2026-12-16 | Peak API pods with 12 bots at 8/s (round 2, not Run A) | 10 (HPA max), no Pending, 2 nodes; players won about 20 s into battle | 5 s `/lite` and pod samples | T-050 |
 | 2026-12-16 | Peak API pods, first phone round (not Run A) | 6; peak p95 826 ms; cloud won | board totals and HPA events, 2 phones | T-050 |
 |  | p95 at 60 s in Run A (ms) |  |  | T-060 |
 |  | Run B: players won of 4 runs |  |  | T-060 |
