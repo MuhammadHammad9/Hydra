@@ -40,7 +40,7 @@ html = open(sys.argv[1], encoding="utf-8").read()
 blocks = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
 if not blocks:
     print("no script block in", sys.argv[1]); sys.exit(1)
-with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as t:
+with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as t:
     t.write("\n".join(blocks))
 r = subprocess.run(["node", "--check", t.name])
 print("node --check", sys.argv[1], "->", "ok" if r.returncode == 0 else "FAILED")

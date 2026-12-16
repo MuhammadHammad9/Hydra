@@ -64,6 +64,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-056 | Admin login with a hashed password protects the projector, its stream and the host actions | Decided (supersedes D-018) |
 | D-057 | Admin controls: join lock, remove a player, announcements, player list, admin log | Decided |
 | D-058 | Game layer: live rank, awards, feed, countdown, lobby wall, session tally | Decided (supersedes part of D-046) |
+| D-059 | Admin ports may allow a second /32 address | Decided |
 
 ## The rules
 
@@ -258,3 +259,10 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Status.** Decided.
 - **Date and task.** 2026-12-16, T-044, FR-P-09, FR-B-09, FR-G-13.
 
+### D-059 Admin ports may allow a second /32 address
+- **Decision.** Ports 22 and 6443 accept `my_ip_cidr` and an optional `extra_admin_cidr`, both validated as single `/32` addresses. The second value is passed with `-var` at plan time and is never committed.
+- **Alternatives considered.** One address only (kubectl fails whenever traffic leaves from the other); a phone hotspot; a wider range such as /16.
+- **Why.** The operator's provider sends traffic from two public addresses. The human approved allowing both (2026-12-16).
+- **Consequence and trade-off.** If the provider shares these addresses between customers, another customer can reach the two ports; the SSH key or cluster certificate is still required. A later apply without the `-var` removes the second rule.
+- **Status.** Decided.
+- **Date and task.** 2026-12-16, T-022.
