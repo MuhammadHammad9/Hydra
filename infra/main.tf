@@ -127,14 +127,14 @@ resource "aws_security_group" "nodes" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = [var.my_ip_cidr]
+    cidr_blocks = compact([var.my_ip_cidr, var.extra_admin_cidr])
   }
   ingress {
     description = "Kubernetes API (kubectl) from my IP"
     from_port   = 6443
     to_port     = 6443
     protocol    = "tcp"
-    cidr_blocks = [var.my_ip_cidr]
+    cidr_blocks = compact([var.my_ip_cidr, var.extra_admin_cidr])
   }
   ingress {
     description = "Node to node (k3s API, flannel VXLAN, kubelet)"

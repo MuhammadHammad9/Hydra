@@ -22,6 +22,16 @@ variable "my_ip_cidr" {
   }
 }
 
+variable "extra_admin_cidr" {
+  description = "Optional second /32 for SSH and kubectl, for a connection that leaves from two addresses (D-059)."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.extra_admin_cidr == "" || (can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", var.extra_admin_cidr)) && can(cidrhost(var.extra_admin_cidr, 0)))
+    error_message = "Leave empty, or give one IPv4 address ending in /32."
+  }
+}
+
 variable "instance_type" {
   description = "Size of both Kubernetes nodes. t3.small = 2 vCPU, 2 GiB."
   type        = string
