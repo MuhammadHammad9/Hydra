@@ -96,8 +96,10 @@ spec:
               value: "50"
             - name: HEAVY_MULT
               value: "5"
-            - name: COST_PER_HOUR
-              value: "0.14"
+            - name: COST_PER_HOUR               # [M] estimate for 2 x t3.small in us-east-1 (D-053); replace with the T-024 measurement
+              value: "0.10"
+            - name: INSTANCE_TYPE               # must equal instance_type in Terraform (D-050); written to the saved result
+              value: "t3.small"
             - name: ROUND_SECONDS
               value: "150"
             - name: GRACE_SECONDS
