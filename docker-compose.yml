@@ -78,6 +78,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       K8S_MODE: "off"
       HOST_KEY: devkey
+      # Local only: the admin password is "tapstorm-local-only" (D-056). Never reuse this
+      # hash on AWS; the cluster takes its own from the Secret (k8s/secrets.md). $$ is a $.
+      ADMIN_PASSWORD_HASH: "pbkdf2_sha256$$600000$$mmfFW1SsuQ9838OC7BZKxw$$B8HgIMCr6ON3pkv4Nr23fF2UFeKXuZwy10nPAxXH-9E"
       ROUND_SECONDS: ${ROUND_SECONDS:-60}
       GRACE_SECONDS: ${GRACE_SECONDS:-10}
       BREACH_SECONDS: ${BREACH_SECONDS:-10}

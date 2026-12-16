@@ -4,7 +4,7 @@ output "play_url" {
 }
 
 output "board_url" {
-  description = "Put this on the projector. Add ?key=YOUR_HOST_KEY for the host buttons."
+  description = "Put this on the projector. It asks for the admin password first (D-056)."
   value       = "http://${aws_lb.main.dns_name}/board"
 }
 

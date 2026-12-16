@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Tap Storm admin</title>
+<style>
+/* Tap Storm host console (D-056, D-057). Same world as the phone and the projector:
+   dark operator console, hazard orange for actions, amber for status only, square corners. */
+:root{--bg:#0b0c0e;--panel:#131417;--panel-2:#0f1012;--line:#2b2d33;--line-2:#3a3d44;--text:#ecebe6;--muted:#a4a49d;
+--acc:#ff4a1c;--on-acc:#140300;--amber:#ffc233;--on-amber:#1f1500;--bone:#ecebe6;--on-bone:#0b0c0e;--bad:#ff9d80;
+--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+--display:"Arial Black","Helvetica Neue",Impact,Arial,sans-serif;
+--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;padding:16px 16px calc(24px + env(safe-area-inset-bottom));
+background:radial-gradient(120% 60% at 50% -10%,#1a1410 0,transparent 60%),var(--bg)}
+h1{margin:0;font:900 clamp(44px,12vw,72px)/.86 var(--display);letter-spacing:-.05em;text-transform:uppercase}
+h2{margin:0;font:700 12px/1.2 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+h2::before{content:"+ ";color:var(--acc)}
+.label{font:600 12px/1.2 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.sub{color:var(--muted);margin:0}
+.panel{background:var(--panel);border:1px solid var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+input[type=text],input[type=password],input[type=search]{width:100%;height:52px;border:1px solid var(--line);border-bottom:2px solid var(--text);
+background:var(--panel-2);color:var(--text);font:600 18px var(--mono);padding:0 14px;border-radius:0;transition:border-color .15s,background .15s}
+input:focus{border-bottom-color:var(--acc);background:#16120f;outline:0}
+input::placeholder{color:#6f6f69}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.btn{min-height:52px;padding:0 18px;border:0;border-radius:0;background:var(--acc);color:var(--on-acc);
+font:900 16px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;text-decoration:none;
+display:inline-flex;align-items:center;justify-content:center;transition:transform .09s var(--ease),filter .15s}
+.btn:active:not([disabled]){transform:translateY(1px);filter:brightness(.92)}
+.btn.wide{width:100%}
+.btn.second{background:var(--bone);color:var(--on-bone);font:800 13px var(--mono);letter-spacing:.08em}
+.btn.second:hover:not([disabled]){background:var(--acc);color:var(--on-acc)}
+.btn.ghost{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2);font:800 13px var(--mono);letter-spacing:.08em}
+.btn.ghost:hover:not([disabled]){box-shadow:inset 0 0 0 1px var(--text)}
+.btn.danger{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);font:800 13px var(--mono);letter-spacing:.08em}
+.btn.danger:hover:not([disabled]){background:var(--acc);color:var(--on-acc);box-shadow:none}
+.btn.small{min-height:40px;padding:0 12px;font-size:12px}
+.btn[disabled]{background:var(--panel);color:#7d7d77;box-shadow:inset 0 0 0 1px var(--line);cursor:default}
+.err{color:var(--bad);min-height:1.4em;margin:0;font:600 14px var(--mono)}
+.err:not(:empty)::before{content:"! "}
+.notice{font:600 12px/1.5 var(--mono);color:var(--muted);margin:0;letter-spacing:.03em}
+.chip{display:inline-block;padding:5px 10px;font:700 12px/1 var(--mono);letter-spacing:.12em;border:1px solid var(--text)}
+.chip.warmup{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+.chip.battle{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+.chip.over{background:var(--bone);border-color:var(--bone);color:var(--on-bone)}
+.chip.open{border-color:var(--text)}
+.chip.closed{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+/* login */
+#login{max-width:440px;margin:6vh auto 0;display:flex;flex-direction:column;gap:16px}
+/* console */
+#console{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);padding:10px 14px}
+.top b{font:900 26px/1 var(--display);letter-spacing:-.04em;text-transform:uppercase}
+.top .grow{flex:1}
+.timer{font:800 28px/1 var(--mono);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+@media (max-width:480px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel-2);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.tile b{font:700 24px/1 var(--mono);font-variant-numeric:tabular-nums}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qr{display:flex;gap:14px;align-items:center}
+.qr img{width:112px;height:112px;background:#fff;padding:6px;flex:none}
+.url{font:700 14px var(--mono);word-break:break-all}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+.current{font:700 14px var(--mono);color:var(--amber)}
+.players{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto;border-top:1px solid var(--line)}
+.players li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-family:var(--mono)}
+.players .sw{width:12px;height:12px;flex:none}
+.players .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.players .sc{font-variant-numeric:tabular-nums;font-weight:700;min-width:5ch;text-align:right}
+.audit{list-style:none;margin:0;padding:0;font:600 13px/1.5 var(--mono);max-height:30vh;overflow:auto}
+.audit li{display:flex;gap:10px;border-bottom:1px solid var(--line);padding:5px 0}
+.audit .t{color:var(--muted);flex:none}
+.audit .who{color:var(--muted);margin-left:auto;flex:none}
+.audit li.no{color:var(--bad)}
+#toast{font:700 14px var(--mono);min-height:1.4em;margin:0}
+#toast.bad{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- Login: the only way to the projector and the host buttons (D-056) -->
+<section id="login" hidden>
+  <span class="label">[ Host console ]</span>
+  <h1 id="title">TAP STORM</h1>
+  <p class="sub">Admin only. Players join on their phones at <span id="playUrl">/play</span>.</p>
+  <form id="loginForm" class="panel" autocomplete="on">
+    <label class="label" for="password">Admin password</label>
+    <input id="password" type="password" autocomplete="current-password" maxlength="256" required>
+    <button id="loginBtn" class="btn wide" type="submit">Log in</button>
+    <p id="loginErr" class="err" role="alert"></p>
+  </form>
+  <p class="notice">Five wrong passwords lock this device out for 15 minutes. The session lasts 8 hours on this browser.</p>
+</section>
+
+<!-- Console -->
+<section id="console" hidden>
+  <div class="top">
+    <b>Admin</b>
+    <span id="chip" class="chip">LOBBY</span>
+    <span id="timer" class="timer">-:--</span>
+    <span class="grow"></span>
+    <span id="expires" class="label"></span>
+    <a class="btn second small" href="/board" target="_blank" rel="noopener">Open projector</a>
+    <button id="logout" class="btn ghost small" type="button">Log out</button>
+  </div>
+  <p id="toast" role="status"></p>
+  <div class="grid">
+    <div class="col">
+      <section class="panel" aria-labelledby="hRound">
+        <h2 id="hRound">Round</h2>
+        <div class="tiles">
+          <div class="tile"><span class="label">Players</span><b id="tPlayers">0</b></div>
+          <div class="tile"><span class="label">p95</span><b id="tP95">-</b></div>
+          <div class="tile"><span class="label">Req/s</span><b id="tRps">0</b></div>
+          <div class="tile"><span class="label">Session</span><b id="tTally">0 : 0</b></div>
+        </div>
+        <div class="actions">
+          <button id="bStart" class="btn" type="button">Start round</button>
+          <button id="bReset" class="btn second" type="button">Reset round</button>
+          <button id="bSave" class="btn second" type="button">Save results to S3</button>
+          <button id="bPlayers" class="btn danger" type="button">Reset players</button>
+        </div>
+        <p class="notice">Start works from the lobby or after a round. Reset players removes everyone and the session score.</p>
+      </section>
+      <section class="panel" aria-labelledby="hJoin">
+        <div class="row spread"><h2 id="hJoin">Joining</h2><span id="lockChip" class="chip open">OPEN</span></div>
+        <div class="qr"><img id="qrImg" alt="QR code players scan to join" src="/qr.svg"><div><span class="label">Join link</span><div id="joinUrl" class="url"></div></div></div>
+        <button id="bLock" class="btn second" type="button">Lock joining</button>
+        <p id="lockText" class="notice">Anyone with the link can join.</p>
+      </section>
+      <section class="panel" aria-labelledby="hMsg">
+        <h2 id="hMsg">Announcement</h2>
+        <form id="msgForm" class="row" autocomplete="off">
+          <label class="label" for="msg" style="width:100%">Shown for 20 s on every phone and on the projector</label>
+          <input id="msg" type="text" maxlength="80" placeholder="Final 30 seconds, push!" style="flex:1;min-width:0">
+          <button class="btn" type="submit">Send</button>
+        </form>
+        <div class="presets">
+          <button class="btn ghost small preset" type="button">Final 30 seconds, push!</button>
+          <button class="btn ghost small preset" type="button">Use your power-ups now!</button>
+          <button class="btn ghost small preset" type="button">Next round in one minute</button>
+          <button id="msgClear" class="btn ghost small" type="button">Clear</button>
+        </div>
+        <p id="msgNow" class="current"></p>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel" aria-labelledby="hPlayers">
+        <div class="row spread"><h2 id="hPlayers">Players</h2><span id="pCount" class="label"></span></div>
+        <label class="label" for="filter">Find a player</label>
+        <input id="filter" type="search" maxlength="16" placeholder="Name">
+        <ul id="players" class="players"></ul>
+        <p class="notice">Remove takes a player out at once. With joining open they can join again under a new name.</p>
+      </section>
+      <section class="panel" aria-labelledby="hAudit">
+        <h2 id="hAudit">Admin log</h2>
+        <ul id="audit" class="audit"></ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<script>
+"use strict";
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var csrf = null, es = null, snap = null, timers = [], players = [];
+  var next = new URLSearchParams(location.search).get("next");
+
+  function text(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; }
+  function fmt(sec) {
+    if (sec == null) return "-:--";
+    sec = Math.max(0, Math.round(sec));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function clock(t) { var d = new Date(t * 1000); return d.toTimeString().slice(0, 8); }
+  function toast(msg, bad) {
+    var t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : "";
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.textContent = ""; }, 7000);
+  }
+
+  // ---- session ------------------------------------------------------------------------------
+  function checkSession() {
+    return fetch("/admin/session", { cache: "no-store" }).then(function (r) {
+      if (r.status !== 200) { csrf = null; return null; }
+      return r.json();
+    }).catch(function () { return null; });
+  }
+  function showLogin(msg) {
+    stopConsole();
+    $("console").hidden = true; $("login").hidden = false;
+    if (msg) text($("loginErr"), msg);
+    $("password").focus();
+  }
+  function enter(session) {
+    csrf = session.csrf;
+    if (next === "board") { location.replace("/board"); return; }
+    $("login").hidden = true; $("console").hidden = false;
+    text($("expires"), "Session until " + clock(session.expires).slice(0, 5));
+    startConsole();
+  }
+
+  $("loginForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var btn = $("loginBtn"), err = $("loginErr"), pw = $("password").value;
+    text(err, "");
+    if (!pw) { text(err, "Enter the admin password"); return; }
+    btn.disabled = true; text(btn, "Checking...");
+    fetch("/admin/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.status === 200) { $("password").value = ""; enter(j); return; }
+          if (r.status === 429) text(err, j.detail || "Too many failed logins. Wait and try again.");
+          else if (r.status === 401) text(err, "Wrong password");
+          else text(err, j.detail || ("Login failed (" + r.status + ")"));
+          $("password").select();
+        });
+      })
+      .catch(function () { text(err, "Cannot reach the board. Check the connection."); })
+      .then(function () { btn.disabled = false; text(btn, "Log in"); });
+  });
+
+  // ---- admin calls --------------------------------------------------------------------------
+  function call(method, path, body) {
+    var opts = { method: method, headers: { "X-CSRF-Token": csrf || "" }, cache: "no-store" };
+    if (body !== undefined) { opts.headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 403) {
+          // The session ended (logout elsewhere, password changed, expiry): back to the login.
+          return checkSession().then(function (s) {
+            if (!s) { showLogin("Your session ended. Log in again."); throw new Error("login"); }
+            csrf = s.csrf;
+            throw new Error(j.detail || "Refused (403)");
+          });
+        }
+        if (r.status >= 400) throw new Error(j.detail || ("Failed (" + r.status + ")"));
+        return j;
+      });
+    });
+  }
+  function act(btn, method, path, body, okMsg) {
+    if (btn) btn.disabled = true;
+    return call(method, path, body).then(function (j) { if (okMsg) toast(okMsg(j)); refreshLists(); return j; })
+      .catch(function (e) { if (e.message !== "login") toast(e.message, true); })
+      .then(function (j) { if (btn) render(); return j; });
+  }
+
+  $("bStart").onclick = function () { act(this, "POST", "/host/start", undefined, function (j) { return "Round " + j.round + " started"; }); };
+  $("bReset").onclick = function () { act(this, "POST", "/host/reset", undefined, function () { return "Back to the lobby"; }); };
+  $("bSave").onclick = function () { act(this, "POST", "/host/save", undefined, function (j) { return "Saved " + j.saved; }); };
+  $("bPlayers").onclick = function () {
+    if (!confirm("Remove every player, every score and the session score?")) return;
+    act(this, "POST", "/host/reset-players", undefined, function () { return "Players cleared"; });
+  };
+  $("bLock").onclick = function () {
+    var lock = !(snap && snap.locked);
+    act(this, "POST", "/host/lock", { locked: lock }, function (j) { return j.locked ? "Joining is closed" : "Joining is open"; });
+  };
+  $("msgForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = $("msg").value.trim();
+    if (!v) return;
+    act(null, "POST", "/host/announce", { text: v }, function () { return "Announcement sent"; }).then(function () { $("msg").value = ""; });
+  });
+  document.querySelectorAll(".preset").forEach(function (b) {
+    b.addEventListener("click", function () { act(null, "POST", "/host/announce", { text: b.textContent }, function () { return "Announcement sent"; }); });
+  });
+  $("msgClear").onclick = function () { act(null, "POST", "/host/announce", { text: "" }, function () { return "Announcement cleared"; }); };
+  $("logout").onclick = function () {
+    call("POST", "/admin/logout").then(function () { showLogin(""); toast("Logged out"); })
+      .catch(function (e) { if (e.message !== "login") toast(e.message, true); });
+  };
+  $("filter").addEventListener("input", renderPlayers);
+
+  // ---- live state ---------------------------------------------------------------------------
+  function render() {
+    var s = snap || { phase: "lobby", time_left: null, players: 0, p95: null, rps: 0, locked: false, tally: { players: 0, cloud: 0 } };
+    var chip = $("chip"); text(chip, s.phase.toUpperCase()); chip.className = "chip " + s.phase;
+    text($("timer"), fmt(s.time_left));
+    text($("tPlayers"), s.players);
+    text($("tP95"), s.p95 == null ? "-" : s.p95 + " ms");
+    text($("tRps"), s.rps);
+    var t = s.tally || { players: 0, cloud: 0 };
+    text($("tTally"), t.players + " : " + t.cloud);
+    $("tTally").title = "Rounds won by players : by the cloud";
+    $("bStart").disabled = !(s.phase === "lobby" || s.phase === "over");
+    $("bReset").disabled = s.phase === "lobby";
+    $("bSave").disabled = s.phase !== "over";
+    $("bPlayers").disabled = false;
+    var lc = $("lockChip");
+    text(lc, s.locked ? "CLOSED" : "OPEN"); lc.className = "chip " + (s.locked ? "closed" : "open");
+    text($("bLock"), s.locked ? "Unlock joining" : "Lock joining");
+    $("bLock").disabled = false;
+    text($("lockText"), s.locked ? "New players are refused. Everyone already in keeps playing." : "Anyone with the link can join.");
+    text($("msgNow"), s.announce ? "On screen now: " + s.announce : "");
+  }
+
+  function renderPlayers() {
+    var ul = $("players"), q = $("filter").value.trim().toLowerCase();
+    ul.textContent = "";
+    var shown = players.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 300);
+    shown.forEach(function (p) {
+      var li = document.createElement("li"), sw = document.createElement("span"), nm = document.createElement("span"),
+        sc = document.createElement("span"), kick = document.createElement("button");
+      sw.className = "sw"; sw.style.background = p.color;
+      nm.className = "nm"; nm.textContent = p.name + (p.bot ? " [BOT]" : "");
+      sc.className = "sc"; sc.textContent = p.score;
+      kick.className = "btn danger small"; kick.type = "button"; kick.textContent = "Remove";
+      kick.setAttribute("aria-label", "Remove " + p.name);
+      kick.onclick = function () {
+        if (!confirm("Remove " + p.name + " from the game?")) return;
+        act(kick, "POST", "/host/kick", { id: p.id }, function (j) { return "Removed " + j.kicked; });
+      };
+      li.appendChild(sw); li.appendChild(nm); li.appendChild(sc); li.appendChild(kick); ul.appendChild(li);
+    });
+    if (!shown.length) {
+      var li = document.createElement("li"); li.className = "notice";
+      li.textContent = players.length ? "No player matches." : "No players yet. Show the QR code.";
+      ul.appendChild(li);
+    }
+  }
+
+  function refreshLists() {
+    if (!csrf) return;
+    call("GET", "/host/players").then(function (j) {
+      players = j.players || [];
+      text($("pCount"), j.count + " (" + j.humans + " people, " + (j.count - j.humans) + " bots)");
+      renderPlayers();
+    }).catch(function () {});
+    call("GET", "/host/audit").then(function (j) {
+      var ul = $("audit"); ul.textContent = "";
+      (j.entries || []).slice(0, 30).forEach(function (e) {
+        var li = document.createElement("li"), t = document.createElement("span"), a = document.createElement("span"), w = document.createElement("span");
+        if (!e.ok) li.className = "no";
+        t.className = "t"; t.textContent = clock(e.t);
+        a.textContent = e.action + (e.ok ? "" : " (refused)");
+        w.className = "who"; w.textContent = e.client;
+        li.appendChild(t); li.appendChild(a); li.appendChild(w); ul.appendChild(li);
+      });
+    }).catch(function () {});
+  }
+
+  function connect() {
+    es = new EventSource("/events");
+    es.onmessage = function (e) { try { snap = JSON.parse(e.data); render(); } catch (x) {} };
+    es.onerror = function () {
+      if (es && es.readyState === 2) {
+        es.close(); es = null;
+        checkSession().then(function (s) { if (!s) showLogin("Your session ended. Log in again."); else timers.push(setTimeout(connect, 2000)); });
+      }
+    };
+  }
+  function startConsole() {
+    render();
+    if (!es) connect();
+    refreshLists();
+    timers.push(setInterval(refreshLists, 3000));
+  }
+  function stopConsole() {
+    if (es) { es.close(); es = null; }
+    timers.forEach(function (t) { clearInterval(t); clearTimeout(t); }); timers = [];
+  }
+
+  fetch("/info").then(function (r) { return r.json(); }).then(function (i) {
+    text($("title"), (i.title || "Tap Storm").toUpperCase()); document.title = (i.title || "Tap Storm") + " admin";
+    text($("joinUrl"), i.join_url); text($("playUrl"), i.join_url);
+  }).catch(function () {});
+  checkSession().then(function (s) { if (s) enter(s); else showLogin(next === "board" ? "Log in to open the projector." : ""); });
+})();
+</script>
+</body>
+</html>

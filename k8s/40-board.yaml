@@ -111,6 +111,9 @@ spec:
             - name: HOST_KEY                    # from the Secret you create with kubectl
               valueFrom:
                 secretKeyRef: { name: storm-secrets, key: host-key }
+            - name: ADMIN_PASSWORD_HASH         # PBKDF2 hash of the admin password (D-056)
+              valueFrom:
+                secretKeyRef: { name: storm-secrets, key: admin-password-hash }
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 256Mi }

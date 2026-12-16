@@ -184,6 +184,14 @@ def test_board_env_names_match_the_code_and_k8s_mode_is_on():
     assert env["NAMESPACE"]["value"] == "storm"
 
 
+def test_d_056_board_secrets_come_from_the_secret_never_a_literal():
+    env = env_of(container(find("Deployment", "storm-board")))
+    for name, key in (("HOST_KEY", "host-key"), ("ADMIN_PASSWORD_HASH", "admin-password-hash")):
+        assert "value" not in env[name], name
+        ref = env[name]["valueFrom"]["secretKeyRef"]
+        assert (ref["name"], ref["key"]) == ("storm-secrets", key)
+
+
 def test_d035_d012_hpa():
     h = find("HorizontalPodAutoscaler", "storm-api")["spec"]
     assert (h["minReplicas"], h["maxReplicas"]) == (2, 10)

@@ -7,11 +7,12 @@ COPY requirements.txt .
 # --no-compile keeps .pyc files out to make the image smaller (T-038); one replica, so the
 # slightly slower start does not affect scaling.
 RUN pip install --no-cache-dir --no-compile -r requirements.txt && python -m pip uninstall -y pip setuptools wheel
-COPY app.py board_rules.py board_cluster.py ./
+COPY app.py admin_auth.py board_rules.py board_cluster.py ./
 COPY static ./static
 USER 10001
 EXPOSE 8000
-# No access log: it would print the host key from /host/*?key=... (FR-H-07, D-018).
+# No access log: one line per request is against D-030, and old links may still carry ?key=
+# (FR-H-07; the key itself moved to a login and a header, D-056).
 # An open /events stream never ends by itself, so without a limit uvicorn waits for it forever on
 # SIGTERM and Kubernetes has to SIGKILL the pod after its grace period. 3 s, then the streams are
 # cancelled and the projector reconnects to the new pod (D-055).

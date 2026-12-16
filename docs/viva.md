@@ -19,7 +19,7 @@ Each answer is about 30 seconds. "Status" says what has been run.
 | Q7 | How do pods write to S3 without keys? | D-025, D-029; FR-I-09 |
 | Q8 | Prove the role is least privilege. | TC-S-01; E-12, E-16 |
 | Q9 | What does the NetworkPolicy do? | D-027; TC-S-02; E-13 |
-| Q10 | How are host actions protected? | D-018; TC-S-03; E-14 |
+| Q10 | How are host actions protected? | D-056 (replaced D-018); TC-S-03; E-14 |
 | Q11 | Weakest points? | PRD 3.4; section 2 below |
 | Q12 | How do you know the game is fair? | TC-L-04; E-18 |
 | Q13 | Why measure latency on the server? | D-009; TC-A-13 |
@@ -73,9 +73,9 @@ Only pods labeled `app=storm-api` or `app=storm-board` may connect to Redis. A p
 - Status: manifest schema-checked **[D]**. Behaviour not run. Caveat to know: enforcement depends on k3s's built-in network policy controller, which we have not yet seen working.
 
 ### Q10. How are host actions protected?
-Start, reset and save need `?key=` matching a Kubernetes Secret. The board compares with `hmac.compare_digest`; a wrong key returns 403 and the key is not logged. The key travels in the URL over plain HTTP, which we accept (D-017, D-018).
-- Evidence: `services/board/app.py` (`compare_digest`, 403 "Wrong host key"), TC-B-07, TC-S-03, E-14, `k8s/secrets.md`.
-- Status: tested locally **[U]** (TC-B-07). The curl proof through the ALB: not run.
+The projector, its stream and every host action need an admin session (D-056, which replaced the `?key=` scheme of D-018). The admin logs in at `/admin` with a password; the board stores only a PBKDF2-SHA256 hash of it (600,000 rounds, random salt) in the Secret, and compares in constant time. A login gives an HttpOnly, SameSite=Strict cookie signed with HMAC that lasts 8 hours; each write also needs a CSRF token in a header, and a cross-site Origin is refused. Five wrong passwords lock that client out for 15 minutes and 25 wrong ones from anywhere stop all logins for 5 minutes, so guessing is slow. Scripts use the host key in an `X-Host-Key` header. Every admin action goes to an audit list on the console. The honest caveat: the site is plain HTTP (D-017), so the password and the cookie can be read by someone sniffing the same network; we log in over our own hotspot.
+- Evidence: `services/board/admin_auth.py`, `services/board/app.py` (`require_admin`), `services/board/tests/test_admin_and_game.py`, TC-B-07, TC-S-03, E-14, `k8s/secrets.md`.
+- Status: tested locally **[U]** (TC-B-07 and the D-056 tests). The curl proof through the ALB: not run.
 
 ### Q11. What are the weakest points of the design?
 Single control-plane node, public subnets without NAT, plain HTTP, one Redis without persistence, one board replica, and the node-wide instance role. Plus one we found ourselves: pods can read the k3s join token (section 2). Each is a conscious choice with a reason.

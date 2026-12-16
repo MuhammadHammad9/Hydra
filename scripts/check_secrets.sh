@@ -29,6 +29,15 @@ if [ -n "$hits" ]; then
   fail=1
 fi
 
+# A literal admin password hash (D-056) in the index. Only the documented local-only hash in
+# docker-compose.yml is allowed; the cluster's hash lives in the Secret.
+hits=$(git grep --cached -I -n -E 'pbkdf2_sha256\$+[0-9]+\$+' 2>/dev/null | grep -v -E '^docker-compose\.yml:' | cut -d: -f1,2 | sort -u || true)
+if [ -n "$hits" ]; then
+  echo "BLOCKED: a literal admin password hash (values not shown) at:"
+  echo "$hits" | sed 's/^/  /'
+  fail=1
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "check_secrets: OK"
 fi

@@ -11,7 +11,7 @@ Sources: PRD 17.3, 13.5, 13.7, 13.9, 13.10, 14.9, 14.10, 15.3, 16.4, Appendix H.
 | Who runs what | Commands marked **HUMAN** change AWS or the cluster. The human types them. Claude Code explains, checks and records, and never runs them (AGENTS.md "Ask the human first"). |
 | Read-only commands | Marked **read**. Safe to run any time. |
 | Placeholders | `<ASG>`, `<BUCKET>`, `<ALB>`, `<USER>`, `<KEY>`, `<SERVER_IP>` come from `terraform output` or your own account. Never invent them and never paste a real key into a note, chat or commit. |
-| Secrets | Never print or commit `*.pem`, `terraform.tfstate*`, `terraform.tfvars`, `kubeconfig.yaml`, AWS keys, or the host key. |
+| Secrets | Never print or commit `*.pem`, `terraform.tfstate*`, `terraform.tfvars`, `kubeconfig.yaml`, AWS keys, the host key or the admin password. |
 | Shells | Examples are bash (Git Bash) unless marked PowerShell. Folder names contain a space on the Windows laptop: quote paths. |
 | One session | The stack exists only while you work. Every session ends with section 9 (destroy and empty lists). |
 
@@ -69,7 +69,7 @@ Run from the repository root. `<ALB>` below means `terraform -chdir=infra output
 | 4 | Both nodes Ready: `storm-server` and one `agent-i-...` | read | `kubectl get nodes -o wide` (evidence E-03) |
 | 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml` and `k8s/40-board.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address. **Do not commit the filled manifests** (public repository, D-048): after the session put only the image user and bucket placeholders back (`git restore -p k8s/20-api.yaml k8s/40-board.yaml`), keeping tuned values |
 | 6 | Namespace | **HUMAN** | `kubectl apply -f k8s/00-namespace.yaml` |
-| 7 | Host key Secret (a command; never in a file). Use the commands in `k8s/secrets.md` (bash and PowerShell variants; they put the key in your clipboard or password manager) | **HUMAN** | `k8s/secrets.md`. Never print or decode the key from the cluster; to rotate it, recreate the Secret and run `kubectl -n storm rollout restart deployment/storm-board` |
+| 7 | Board Secret with the host key and the admin password hash (a command; never in a file). Use the commands in `k8s/secrets.md` (bash and PowerShell variants; the hash script asks for the password twice and prints only the hash) | **HUMAN** | `k8s/secrets.md`. Never print or decode either key from the cluster; to change the password or rotate the key, recreate the Secret and run `kubectl -n storm rollout restart deployment/storm-board` (this logs every admin out) |
 | 8 | Apply all manifests | **HUMAN** | `kubectl apply -f k8s/` |
 | 9 | Watch until every pod is `1/1 Running` (Ctrl+C to stop) | read | `kubectl -n storm get pods -o wide -w` |
 | 10 | HPA shows a percentage within 1 to 2 minutes (`<unknown>/50%` first is normal) | read | `kubectl -n storm get hpa` |
@@ -104,9 +104,15 @@ ALB=$(terraform -chdir=infra output -raw alb_url)
 curl -i "$ALB/api/health"          # 200 JSON; run 5 times, pod name changes (TC-K-04)
 curl -i "$ALB/info"                # 200 JSON from the board
 curl -i "$ALB/"                    # board page routes correctly
-curl -N "$ALB/events"              # steady chunks, about 4 per second (TC-K-09); Ctrl+C
-curl -i -X POST "$ALB/host/start?key=wrong"   # 403 (TC-S-03)
+curl -i "$ALB/board"               # 302 to /admin?next=board: the projector needs the admin login (D-056)
+curl -i "$ALB/events"              # 403 without a session or the host key
+read -rs HK                        # paste the host key from your password manager; nothing is echoed
+curl -N -H "X-Host-Key: $HK" "$ALB/events"   # steady chunks, about 4 per second (TC-K-09); Ctrl+C
+unset HK
+curl -i -X POST -H "X-Host-Key: wrong" "$ALB/host/start"   # 403 (TC-S-03)
 ```
+
+PowerShell for the `read -rs` line: `$HK = Read-Host "host key" -MaskInput` (PowerShell 7), then `Remove-Variable HK`. Scripts and curl send the host key only in the `X-Host-Key` header; `?key=` in the address is refused (D-056), so the key never lands in a browser history or an access log.
 
 ALB target health (read; evidence E-06):
 
@@ -119,7 +125,7 @@ Expect every target `healthy`. If the board is empty or the cluster layer fails,
 
 ### Smoke round
 
-1. Open `terraform -chdir=infra output -raw board_url` plus `?key=<HOST_KEY>` on the host laptop only.
+1. Open `terraform -chdir=infra output -raw board_url` on the host laptop only. It shows the admin login; type the admin password and the projector opens. The console at `/admin` has the round buttons, the join lock, announcements, the player list with Remove, and the admin log. A session lasts 8 hours; log in before the audience arrives.
 2. Scan the QR code with one phone and join.
 3. `python tools/bots.py --url <ALB> --bots 2 --rate 4 --duration 20 --tag smoke` should end with `err=0`. Bots show as `BOT-smoke-NN` (D-023).
 
@@ -155,7 +161,7 @@ Never terminate a worker by hand to save money: the group replaces it. `terrafor
 Day before:
 - [ ] Stack applied; a full rehearsal done on the same network as the demo; `kubectl get nodes` shows server and one worker.
 - [ ] ASG pinned to 1 (section 4); finale commands (section 6) saved in a text file.
-- [ ] Host key typed on the host laptop only; hotspot ready; fallback video on the laptop; budget alarm checked.
+- [ ] Admin password typed on the host laptop only (the site is plain HTTP, so log in over the hotspot, not the venue Wi-Fi); hotspot ready; fallback video on the laptop; budget alarm checked.
 - [ ] Chargers, and a spare browser tab with `<ALB>/lite`.
 
 During the demo, keep three terminals open:
@@ -261,7 +267,7 @@ Security proofs (PRD 16.4, T-070):
 |---|---|---|
 | 1 | `kubectl -n storm exec deploy/storm-board -- python -c "import boto3; boto3.client('s3').list_objects_v2(Bucket='<BUCKET>')"` | `AccessDenied`; saving through `/host/save` works. Learner Lab: the lab profile is broad, so say so and show the Terraform policy |
 | 2 | `kubectl run probe -n storm --rm -it --image=redis:7-alpine --restart=Never -- sh -c "timeout 5 redis-cli -h redis ping \|\| echo BLOCKED"`, then from an API pod (it has no `redis-cli`): `kubectl -n storm exec deploy/storm-api -- python -c "import redis; print(redis.Redis('redis', socket_timeout=5).ping())"` | `BLOCKED`, then `True`. Deleting the policy and re-probing gives `PONG`; re-apply `k8s/60-networkpolicy.yaml` afterwards |
-| 3 | `curl -X POST "<ALB>/host/start?key=wrong"` | `403` |
+| 3 | `curl -i "<ALB>/board"`, then `curl -i -X POST "<ALB>/host/start"`, then `curl -i -X POST -H "X-Host-Key: wrong" "<ALB>/host/start"`, then six `curl -i -X POST -H "content-type: application/json" -d '{"password":"wrong"}' "<ALB>/admin/login"` | `302` to `/admin`, `403`, `403`, then `401` five times and `429` with `Retry-After` (the client is locked out for 15 minutes; a logged-in admin keeps working) |
 
 Supporting checks (T-071). `<SG_NODES>` is found by the first command; save outputs under the test id.
 
