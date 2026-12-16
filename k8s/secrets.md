@@ -46,7 +46,8 @@ again, then `kubectl -n storm rollout restart deployment/storm-board`.
 | `40-board.yaml` | `YOUR_DOCKERHUB_USER` in the image | same |
 | `40-board.yaml` | `RESULTS_BUCKET` = `REPLACE_WITH_RESULTS_BUCKET` | `terraform output -raw results_bucket` |
 | `40-board.yaml` | `AWS_REGION` (set to `us-east-1`, D-049) | must equal the region in `terraform.tfvars` |
-| `40-board.yaml` | `COST_PER_HOUR` (0.14) | region and instance dependent: check against the cost rate measured in T-024 |
+| `40-board.yaml` | `COST_PER_HOUR` (0.10, an estimate for 2 x `t3.small` in `us-east-1`, D-053) | region and instance dependent: replace with the cost rate measured in T-024 |
+| `40-board.yaml` | `INSTANCE_TYPE` (`t3.small`, D-050) | must equal `instance_type` in Terraform |
 | `40-board.yaml` | `PUBLIC_URL` (empty by default) | optional: `http://<alb_dns_name>/play`; empty makes the QR use the Host header |
 
 Never invent these values. Image tags stay `1.0` until a new build is pushed.

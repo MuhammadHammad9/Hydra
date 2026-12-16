@@ -1,5 +1,5 @@
 variable "region" {
-  description = "AWS region. ap-south-1 (Mumbai) is closest to Pakistan."
+  description = "AWS region. us-east-1 is the project region (D-049); every account type has it."
   type        = string
   default     = "us-east-1"
 }

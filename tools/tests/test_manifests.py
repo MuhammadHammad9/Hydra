@@ -206,3 +206,24 @@ def test_d016_ingress_routes_api_then_board():
     assert ing["ingressClassName"] == "traefik"
     routes = {p["path"]: p["backend"]["service"]["name"] for p in ing["rules"][0]["http"]["paths"]}
     assert routes == {"/api": "storm-api", "/": "storm-board"}
+
+
+def _tf_default(variable: str) -> str:
+    import re
+
+    text = (K8S.parent / "infra" / "variables.tf").read_text(encoding="utf-8")
+    block = re.search(r'variable "' + variable + r'" \{(.*?)\n\}', text, re.S).group(1)
+    return re.search(r'default\s*=\s*"([^"]*)"', block).group(1)
+
+
+def test_d049_d050_board_region_and_instance_type_match_terraform():
+    env = env_of(container(find("Deployment", "storm-board")))
+    assert env["AWS_REGION"]["value"] == _tf_default("region")
+    assert env["INSTANCE_TYPE"]["value"] == _tf_default("instance_type")
+
+
+def test_board_and_api_share_the_tap_constants():
+    board = env_of(container(find("Deployment", "storm-board")))
+    api = env_of(container(find("Deployment", "storm-api")))
+    for name in ("WORK_MS", "HEAVY_MULT"):
+        assert board[name]["value"] == api[name]["value"], name
