@@ -32,12 +32,12 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 | F-P03 | Player remembered in `localStorage`, reused on reload | FR-P-03 | T-034 | TC-U-02 |
 | F-P04 | Waiting room P2; page polls `/lite` every 2 s for phase, time, winner, p95 (D-042) | FR-P-04, FR-P-05 | T-034 | TC-U-03 |
 | F-P05 | Hold-to-fire: one request per 100 ms, at most 3 in flight, stops within 100 ms, disabled outside WARMUP and BATTLE, no context menu or zoom on the button | FR-P-06, FR-P-07, FR-P-08, FR-P-14 | T-034 | TC-U-03, TC-U-04 |
-| F-P06 | Score, rank and current cloud p95 | FR-P-09 | T-034 | TC-U-05 |
+| F-P06 | Score, rank and current cloud p95 (live rank and gap from `/lite` with `X-Player`, D-058) | FR-P-09 | T-034, T-044 | TC-U-05 |
 | F-P07 | Power-up button with a 10 s countdown, disabled until the round id changes | FR-P-10 | T-034 | TC-U-06 |
 | F-P08 | Removed screen P5 on HTTP 403 or after Reset players | FR-P-11 | T-034 | TC-U-07 |
 | F-P09 | Offline banner after 10 s without a response; retries without losing the player | FR-P-12 | T-034 | TC-U-08 |
 | F-P10 | Screen wake lock while playing, where supported | FR-P-13 | T-034, T-039 | TC-U-10 |
-| F-P11 | Result screen P4 with winner banner and leaderboard | FR-G-13 | T-034 | TC-U-09 |
+| F-P11 | Result screen P4 with winner banner and leaderboard (podium, awards and badges from `/lite`, D-058) | FR-G-13 | T-034, T-044 | TC-U-09 |
 
 ## 3. Projector board `/board` (screens B1 to B5)
 
@@ -67,8 +67,8 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 | F-H02 | Reset round (back to LOBBY, players kept) | FR-H-02 | T-033 | TC-B-07 |
 | F-H03 | Reset players, with a confirm dialog in the UI | FR-H-03, FR-H-08 | T-033, T-035 | TC-B-07, TC-U-19 |
 | F-H04 | Save results to S3 and show the path | FR-H-04 | T-033 | TC-B-13 |
-| F-H05 | Host bar only with `?key=`; buttons enabled by phase | FR-H-05 | T-035 | TC-U-19 |
-| F-H06 | Wrong or missing key gives 403 (constant-time compare); key comes from a Secret and is never logged | FR-H-06, FR-H-07 | T-033 | TC-S-03, TC-S-04 |
+| F-H05 | Host bar only with an admin session (D-056, was `?key=`); buttons enabled by phase | FR-H-05 | T-035, T-044 | TC-U-19 |
+| F-H06 | No admin session, wrong or missing key gives 403 (constant-time compare); key and password hash come from a Secret and are never logged (D-056) | FR-H-06, FR-H-07 | T-033, T-044 | TC-S-03, TC-S-04 |
 
 ## 5. API behaviour (`storm-api`)
 
@@ -135,7 +135,7 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 |---|---|---|---|---|
 | F-S01 | Proof 1: pod cannot list the bucket (AccessDenied) but Save works | FR-S-01 | T-070 | TC-S-01 |
 | F-S02 | Proof 2: NetworkPolicy blocks a probe pod from Redis | FR-S-02 | T-070 | TC-S-02 |
-| F-S03 | Proof 3: `/host/*` returns 403 without the key | FR-S-03 | T-033, T-070 | TC-S-03 |
+| F-S03 | Proof 3: `/host/*` returns 403 without an admin session or the key (D-056) | FR-S-03 | T-033, T-044, T-070 | TC-S-03 |
 | F-S04 | No `.pem`, state, tfvars, kubeconfig, AWS key or host key ever committed (hook plus scan) | FR-S-04 | T-001, T-043, T-071, T-093 | TC-S-04 |
 | F-S05 | SSH and the Kubernetes API open only to one /32 | FR-S-05 | T-021, T-071 | TC-S-05 |
 | F-S06 | S3 public access fully blocked | FR-S-06 | T-021, T-071 | TC-S-08 |
@@ -241,3 +241,14 @@ Phase key: M0 repo and tools, M1 API, M2 Terraform, M3 board, pages, bots, compo
 | J3 operator runs the finale | F-T05, F-B07, F-B08, F-I05, F-K11 | T-061 |
 | J4 operator builds and tears down | F-I01 to F-I10, F-K01 to F-K10 | T-024, T-041, T-092 |
 | J5 Claude Code implements a task | CLAUDE.md, AGENTS.md, plan.md, decision.md, skills, subagents | T-001 and every task |
+
+## 15. Additions beyond the PRD (D-056 to D-058)
+
+Asked for by the humans on 2026-12-16 after M3. They extend the PRD; the decision records are the specification. Requirement ids are those the addition serves.
+
+| ID | Feature | Requirements | Built in | Proven by |
+|---|---|---|---|---|
+| F-X01 | Admin login at `/admin`: PBKDF2 password hash in the Secret, signed HttpOnly cookie, CSRF token, Origin check, login lockout; the projector, `/events` and `/host/*` need it; scripts use `X-Host-Key` | FR-H-06, FR-S-03 | T-044 | D-056 tests in `test_admin_and_game.py` |
+| F-X02 | Admin console: round buttons, join lock, remove a player (blocked at once), 80-character announcement, player list, admin log | FR-H-01, FR-H-08 | T-044 | D-057 tests |
+| F-X03 | Projector game layer: lobby wall of joined players, live feed callouts, 3-2-1-GO, breach calls, rank arrows, sound (M), awards and session tally on the result card | FR-B-04, FR-B-09, FR-B-14, FR-B-16, FR-G-13 | T-044 | D-058 tests |
+| F-X04 | Phone game layer: live rank and gap, milestone and lead toasts with vibration, countdown, host announcements, invite QR, personal result with podium, awards and badges | FR-P-04, FR-P-09, FR-G-13 | T-044 | D-058 tests |

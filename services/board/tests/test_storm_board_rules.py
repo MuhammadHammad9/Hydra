@@ -1,7 +1,10 @@
 """Rules engine, percentile and settings (TC-B-01 to TC-B-05, FR-G-01 to FR-G-06, FR-G-12)."""
 
 import pytest
+from admin_test_data import ADMIN_HASH
 from fake_clock import FakeClock, run_ticks
+
+BASE = {"HOST_KEY": "k", "ADMIN_PASSWORD_HASH": ADMIN_HASH}
 
 
 def test_tc_b_01_percentile_nearest_rank(mod):
@@ -19,7 +22,7 @@ def test_tc_b_01_percentile_pins_round_half_even(mod, n, index):
 
 
 def _game(mod, **env):
-    s = mod.load_settings({"HOST_KEY": "k", **{k: str(v) for k, v in env.items()}})
+    s = mod.load_settings({**BASE, **{k: str(v) for k, v in env.items()}})
     return mod.Game(s), FakeClock()
 
 
@@ -113,25 +116,39 @@ def test_fr_g_11_peaks_and_history(mod):
 
 
 def test_fr_g_12_settings_from_environment(mod):
-    s = mod.load_settings({"HOST_KEY": "k"})
+    s = mod.load_settings(BASE)
     assert (s.round_seconds, s.grace_seconds, s.breach_seconds, s.threshold_ms) == (
         150,
         45,
         20,
         500,
     )
-    s = mod.load_settings({"HOST_KEY": "k", "ROUND_SECONDS": "90", "K8S_MODE": "off"})
+    s = mod.load_settings({**BASE, "ROUND_SECONDS": "90", "K8S_MODE": "off"})
     assert s.round_seconds == 90 and s.k8s_mode is False
 
 
 @pytest.mark.parametrize(
     "env",
-    [{"ROUND_SECONDS": "x"}, {"BREACH_SECONDS": "0"}, {"K8S_MODE": "maybe"}, {"HOST_KEY": ""}, {}],
+    [
+        {"ROUND_SECONDS": "x"},
+        {"BREACH_SECONDS": "0"},
+        {"K8S_MODE": "maybe"},
+        {"HOST_KEY": ""},
+        {"ADMIN_PASSWORD_HASH": ""},
+        {"ADMIN_PASSWORD_HASH": "plain-text-password"},
+        {"ADMIN_PASSWORD_HASH": "pbkdf2_sha256$1000$c2FsdHNhbHRzYWx0c2FsdA$" + "A" * 43},
+    ],
 )
 def test_fr_g_12_invalid_settings_raise(mod, env):
-    base = {} if "HOST_KEY" in env or env == {} else {"HOST_KEY": "k"}
     with pytest.raises(ValueError):
-        mod.load_settings({**base, **env})
+        mod.load_settings({**BASE, **env})
+
+
+def test_d_056_missing_secrets_raise(mod):
+    with pytest.raises(ValueError, match="HOST_KEY"):
+        mod.load_settings({})
+    with pytest.raises(ValueError, match="ADMIN_PASSWORD_HASH"):
+        mod.load_settings({"HOST_KEY": "k"})
 
 
 def test_breach_bar_stays_frozen_after_the_cloud_wins_mid_breach(mod):

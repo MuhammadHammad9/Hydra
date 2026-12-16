@@ -2,6 +2,9 @@
 
 One replica. All state is mutated on the event loop thread; blocking clients (Kubernetes, boto3)
 run through `asyncio.to_thread` and return plain data. Never logs per request or per event.
+
+The projector page, its stream and every host action need an admin login (D-056); the game
+feed, awards and session tally make a round feel like a match (D-058).
 """
 
 import asyncio
@@ -15,13 +18,15 @@ import time
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import redis.asyncio as aioredis
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import HTTPException
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
+from admin_auth import COOKIE, SESSION_SECONDS, LoginLimiter, Sessions, parse_hash, verify_password
 from board_cluster import map_cluster, read_cluster  # noqa: F401
 from board_rules import BANNER_S, MIN_SAMPLES, Game, percentile  # noqa: F401
 
@@ -37,7 +42,18 @@ PENDING_DOTS_MAX = 400
 DOTS_PER_SNAPSHOT = 60
 SPARK_LEN = 60
 LEADERS = 5  # D-040
-LEADER_SCAN = 25
+RANK_SCAN = 1000  # scores read per refresh for live ranks; MAX_PLAYERS is 300
+FEED_LEN = 6
+FEED_REPEAT_S = {"lead": 5.0, "pending": 20.0, "scale": 2.0}
+JOINED_LEN = 24
+STATS_MAX = 2000
+HISTORY_LEN = 20
+ANNOUNCE_S = 20.0
+ANNOUNCE_MAX = 80
+AUDIT_LEN = 50
+BODY_MAX = 2048
+TAP_MILESTONES = (1000, 5000, 10000, 25000, 50000, 100000)
+KICK_BLOCK_S = 60  # the API refuses a kicked player at once instead of after its 30 s cache
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
 
@@ -51,6 +67,7 @@ class Settings:
     breach_seconds: int = 20
     threshold_ms: int = 500
     host_key: str = ""
+    admin_password_hash: str = ""
     results_bucket: str = ""
     aws_region: str = "us-east-1"
     cost_per_hour: float = 0.10  # [M] 2 x t3.small + ALB + EBS + IPv4 in us-east-1 (D-050, D-053)
@@ -83,6 +100,16 @@ def load_settings(env=None) -> Settings:
     host_key = env.get("HOST_KEY") or ""
     if not host_key:
         raise ValueError("HOST_KEY is required (create the Secret, see k8s/secrets.md)")
+    admin_hash = (env.get("ADMIN_PASSWORD_HASH") or "").strip()
+    if not admin_hash:
+        raise ValueError(
+            "ADMIN_PASSWORD_HASH is required: make one with `python admin_auth.py hash` "
+            "and put it in the Secret (k8s/secrets.md)"
+        )
+    try:
+        parse_hash(admin_hash)
+    except ValueError as exc:
+        raise ValueError(f"ADMIN_PASSWORD_HASH is not valid: {exc}") from None
     try:
         cost = float(env.get("COST_PER_HOUR") or Settings.cost_per_hour)
     except ValueError:
@@ -97,6 +124,7 @@ def load_settings(env=None) -> Settings:
         breach_seconds=_int(env, "BREACH_SECONDS", d.breach_seconds),
         threshold_ms=_int(env, "THRESHOLD_MS", d.threshold_ms),
         host_key=host_key,
+        admin_password_hash=admin_hash,
         results_bucket=env.get("RESULTS_BUCKET") or "",
         aws_region=env.get("AWS_REGION") or d.aws_region,
         cost_per_hour=cost,
@@ -106,6 +134,12 @@ def load_settings(env=None) -> Settings:
         heavy_mult=_int(env, "HEAVY_MULT", d.heavy_mult),
         instance_type=env.get("INSTANCE_TYPE") or d.instance_type,
     )
+
+
+def clean_announcement(raw: str) -> str:
+    """Printable characters only, whitespace folded, at most 80 characters (shown as text)."""
+    text = "".join(ch if ch.isprintable() else " " for ch in raw)
+    return " ".join(text.split())[:ANNOUNCE_MAX]
 
 
 class Board:
@@ -138,6 +172,31 @@ class Board:
         self.subscribers = set()
         self.boot = time.time()
         self.latest = None
+        # live ranks for the phones (D-058): player id -> (rank, score), best first in rank_list
+        self.ranks, self.rank_list = {}, []
+        self.frozen = None  # (ranks, rank_list) at OVER, like the leaderboard (D-020)
+        # the game feed and the lobby wall (D-058)
+        self.feed = deque(maxlen=FEED_LEN)
+        self.feed_seq = 0
+        self._feed_at = {}
+        self.joined = deque(maxlen=JOINED_LEN)
+        self._known_ids = None  # player ids at the last refresh; None until the first one
+        # per-round statistics from the event stream: id -> [taps, points, heavy points,
+        # slowest reply in ms, taps while the breach counter ran]
+        self.stats = {}
+        self.round_taps = 0
+        self._milestone = 0
+        self._powered = set()
+        self._peak_nodes = 0
+        self._pending_before = 0
+        self._last_leader = None
+        self.awards, self.award_ids, self.totals = None, {}, None
+        # session history across rounds (Redis list storm:history, D-058)
+        self.history, self._history_loaded, self._history_out = [], False, []
+        # admin state (D-057)
+        self.locked = False
+        self.announce = None  # (text, shown until)
+        self.audit = deque(maxlen=AUDIT_LEN)
 
     def log_error(self, where, error):
         """Log an error once when it starts or changes, and once when it clears (17.2, D-030)."""
@@ -148,6 +207,22 @@ class Board:
         else:
             logger.error("%s failed: %s", where, error)
         self._logged[where] = error
+
+    def audit_log(self, action, client, ok=True, now=None):
+        """Admin actions are rare, so each one is logged and kept for the console (D-056)."""
+        now = time.time() if now is None else now
+        self.audit.appendleft({"t": round(now, 1), "action": action, "client": client, "ok": ok})
+        logger.info("admin %s %s from %s", action, "ok" if ok else "refused", client)
+
+    def push_feed(self, kind, text, color=None, now=None):
+        """One line of the game feed. Kinds that can flap are limited to one line per few s."""
+        now = time.time() if now is None else now
+        gap = FEED_REPEAT_S.get(kind)
+        if gap is not None and now - self._feed_at.get(kind, -1e9) < gap:
+            return
+        self._feed_at[kind] = now
+        self.feed_seq += 1
+        self.feed.append({"id": self.feed_seq, "k": kind, "t": text, "c": color})
 
     # ---- inputs -----------------------------------------------------------------------------
     def add_event(self, raw, now):
@@ -165,6 +240,34 @@ class Board:
         self.events.append(row)
         self.pod_seen[event["pod"]] = (now, event.get("node", "local"))
         self.pending_dots.append(dot)
+        if self.game.start is not None and self.game.winner is None:
+            self._count(row[2], row[1], row[4], now)
+
+    def _count(self, pid, ms, heavy, now):
+        """Per-round player statistics for the awards; scores themselves stay in Redis."""
+        st = self.stats.get(pid)
+        if st is None:
+            if len(self.stats) >= STATS_MAX or not isinstance(pid, str):
+                return
+            st = self.stats[pid] = [0, 0, 0, 0.0, 0]
+        points = self.s.heavy_mult if heavy else 1
+        st[0] += 1
+        st[1] += points
+        st[3] = max(st[3], ms)
+        if self.game.breach_since is not None:
+            st[4] += 1
+        if heavy:
+            st[2] += points
+            rec = self.players.get(pid)
+            if pid not in self._powered and rec is not None:
+                self._powered.add(pid)
+                name = rec.get("name", "?")
+                self.push_feed("power", f"{name} hit OVERDRIVE", rec.get("color"), now)
+        self.round_taps += 1
+        goal = TAP_MILESTONES[self._milestone] if self._milestone < len(TAP_MILESTONES) else None
+        if goal is not None and self.round_taps >= goal:
+            self.push_feed("milestone", f"{goal:,} taps! Keep pushing", now=now)
+            self._milestone += 1
 
     async def refresh_players(self):
         raw = await self.r.hgetall("storm:players")
@@ -174,14 +277,64 @@ class Board:
                 players[pid] = json.loads(value)
             except ValueError:
                 logger.warning("skipping a corrupt player record")
+        self._note_joins(players)
         self.players = players
         self.player_count = len(self.players)
-        # Read a few extra rows: after Reset players an API pod may still score a deleted player
-        # for up to 30 s (its player cache), and a score with no player record is not shown.
-        top = await self.r.zrevrange("storm:score", 0, LEADER_SCAN - 1, withscores=True)
+        # A score with no player record is not ranked: after Reset players or a kick an API pod
+        # may still score a deleted player for a short while.
+        top = await self.r.zrevrange("storm:score", 0, RANK_SCAN - 1, withscores=True)
+        known = [(pid, int(score)) for pid, score in top if pid in players]
+        self.rank_list = known
+        self.ranks = {pid: (i + 1, score) for i, (pid, score) in enumerate(known)}
         if self.game.frozen_leaders is None:
-            known = [(pid, score) for pid, score in top if pid in players]
             self.leaders = [self._leader(pid, score) for pid, score in known[:LEADERS]]
+        self.locked = bool(await self.r.exists("storm:join_locked"))
+        await self._sync_history()
+
+    def _note_joins(self, players):
+        if self._known_ids is None:  # first read after a start: fill the wall, announce nothing
+            for rec in list(players.values())[-JOINED_LEN:]:
+                self.joined.appendleft(self._chip(rec))
+        else:
+            new = [pid for pid in players if pid not in self._known_ids]
+            for pid in new[-JOINED_LEN:]:
+                self.joined.appendleft(self._chip(players[pid]))
+            if new and self.game.phase(time.time()) in ("warmup", "battle"):
+                rec = players[new[0]]
+                more = f" and {len(new) - 1} more" if len(new) > 1 else ""
+                text = f"{rec.get('name', '?')}{more} joined the fight"
+                self.push_feed("join", text, rec.get("color"))
+        self._known_ids = set(players)
+
+    @staticmethod
+    def _chip(rec):
+        return {
+            "n": rec.get("name", "?"),
+            "c": rec.get("color", "#f5f5f5"),
+            "b": bool(rec.get("bot")),
+        }
+
+    async def _sync_history(self):
+        if not self._history_loaded:
+            rows = []
+            for item in await self.r.lrange("storm:history", 0, HISTORY_LEN - 1):
+                try:
+                    rows.append(json.loads(item))
+                except ValueError:
+                    logger.warning("skipping a corrupt history record")
+            self.history = (self.history + rows)[:HISTORY_LEN]  # rounds that ended before the read
+            self._history_loaded = True
+        while self._history_out:
+            rec = self._history_out[0]
+            pipe = self.r.pipeline(transaction=True)
+            pipe.lpush("storm:history", json.dumps(rec, separators=(",", ":")))
+            pipe.ltrim("storm:history", 0, HISTORY_LEN - 1)
+            await pipe.execute()
+            self._history_out.pop(0)
+
+    def tally(self):
+        wins = [h.get("winner") for h in self.history]
+        return {"players": wins.count("players"), "cloud": wins.count("cloud"), "rounds": len(wins)}
 
     def _leader(self, pid, score):
         rec = self.players.get(pid, {})
@@ -207,8 +360,13 @@ class Board:
         pods, nodes = self._pods_and_nodes(now, pod_rps)
         ready = sum(1 for p in pods if p["state"] == "ready")
         g = self.game
+        peak_before = g.peak_pods
         g.update(now, p95, rps, ready, self.leaders)
         phase = g.phase(now)
+        if phase in ("warmup", "battle"):
+            self._feed_from_cluster(now, phase, ready, peak_before, pods, nodes)
+        if phase == "over" and self.awards is None and g.winner is not None:
+            self._finish_round(now)
         if phase != "over":
             second = int(now)
             if second != self._spark_second:
@@ -247,9 +405,103 @@ class Board:
             "k8s": self.s.k8s_mode,
             "k8s_error": self.k8s_error,
             "redis_error": self.redis_error,
+            # D-058: the game layer
+            "feed": list(self.feed),
+            "joined": list(self.joined) if phase == "lobby" else [],
+            "locked": self.locked,
+            "announce": self.announcement(now),
+            "awards": self.awards if phase == "over" else None,
+            "totals": self.totals if phase == "over" else None,
+            "tally": self.tally(),
         }
         self.latest = snap
         return snap
+
+    def _feed_from_cluster(self, now, phase, ready, peak_before, pods, nodes):
+        if ready > peak_before > 0:
+            self.push_feed("scale", f"The cloud scaled up: {ready} pods ready", now=now)
+        pending = sum(1 for p in pods if p["state"] == "pending")
+        if pending and not self._pending_before:
+            self.push_feed("pending", f"{pending} pods Pending: the machines are full", now=now)
+        self._pending_before = pending
+        nodes_ready = sum(1 for n in nodes if n.get("ready"))
+        if nodes_ready > self._peak_nodes > 0:
+            self.push_feed("node", "A new machine joined the cluster", now=now)
+        self._peak_nodes = max(self._peak_nodes, nodes_ready)
+        top = self.leaders[0] if self.leaders else None
+        if phase == "battle" and top is not None:
+            if self._last_leader is not None and top["name"] != self._last_leader:
+                self.push_feed("lead", f"New leader: {top['name']}", top["color"], now)
+            self._last_leader = top["name"]
+
+    def _finish_round(self, now):
+        """Freeze ranks, hand out the awards, add the round to the session history."""
+        g = self.game
+        self.frozen = (dict(self.ranks), list(self.rank_list))
+        self.awards, self.award_ids = self._compute_awards()
+        peaks = [p for _, p in g.history if p is not None]
+        self.totals = {
+            "taps": self.round_taps,
+            "active": len(self.stats),
+            "peak_p95": int(round(max(peaks))) if peaks else None,
+            "peak_rps": g.peak_rps,
+            "peak_pods": g.peak_pods,
+        }
+        mvp = next((a for a in self.awards if a["id"] == "mvp"), None)
+        record = {
+            "round": g.round,
+            "winner": g.winner,
+            "peak_pods": g.peak_pods,
+            "mvp": mvp["name"] if mvp else None,
+            "at": int(now),
+        }
+        self.history.insert(0, record)
+        del self.history[HISTORY_LEN:]
+        self._history_out.append(record)
+
+    def _compute_awards(self):
+        """Four awards; humans first, a labeled bot only if no human earned one (D-023, D-058)."""
+        ranks = self.frozen[0] if self.frozen else self.ranks
+        stats = self.stats
+        board = [
+            ("mvp", "MVP", "Most points", {p: sc for p, (_, sc) in ranks.items()}, "{:,} pts"),
+            ("crusher", "Cloud Crusher", "Slowest reply caused",
+             {p: int(st[3]) for p, st in stats.items()}, "{:,} ms"),
+            ("overdrive", "Overdrive", "Most power-up points",
+             {p: st[2] for p, st in stats.items()}, "{:,} pts"),
+            ("clutch", "Clutch", "Most taps while the cloud was breaking",
+             {p: st[4] for p, st in stats.items()}, "{:,} taps"),
+        ]  # fmt: skip
+        awards, ids = [], {}
+        for aid, title, what, values, fmt in board:
+            pid = self._best(values)
+            if pid is None:
+                continue
+            rec = self.players[pid]
+            ids[aid] = pid
+            if values[pid] < max(values.values()):  # a labeled bot did more: say whose best it is
+                what += " (people)"
+            awards.append({
+                "id": aid, "title": title, "what": what, "name": rec.get("name", "?"),
+                "color": rec.get("color", "#f5f5f5"), "bot": bool(rec.get("bot")),
+                "value": fmt.format(values[pid]),
+            })  # fmt: skip
+        return awards, ids
+
+    def _best(self, values):
+        def best(want_bot):
+            rows = [
+                (v, p) for p, v in values.items()
+                if v > 0 and p in self.players and bool(self.players[p].get("bot")) == want_bot
+            ]  # fmt: skip
+            return max(rows, key=lambda r: (r[0], r[1]))[1] if rows else None
+
+        return best(False) or best(True)
+
+    def announcement(self, now):
+        if self.announce is None or self.announce[1] <= now:
+            return None
+        return self.announce[0]
 
     def _pods_and_nodes(self, now, pod_rps):
         if self.s.k8s_mode and (self.cluster["pods"] or not self.k8s_error):
@@ -275,16 +527,44 @@ class Board:
                 q.get_nowait()
             q.put_nowait(frame)
 
-    def lite(self):
+    def lite(self, player=None):
+        """The phone poll (9.5). With a known `X-Player` it adds that player's rank (D-058)."""
         s = self.latest
         if s is None:  # before the first snapshot tick: a lobby default, no state is touched
             s = {"phase": "lobby", "time_left": None, "winner": None, "p95": None,
                  "threshold": self.s.threshold_ms, "round": self.game.round, "breach": 0.0,
                  "players": self.player_count}  # fmt: skip
         keys = ("phase", "time_left", "winner", "p95", "threshold", "round", "breach", "players")
-        return {k: s[k] for k in keys}
+        out = {k: s[k] for k in keys}
+        now = time.time()
+        out["locked"] = self.locked
+        out["msg"] = self.announcement(now)
+        over = out["phase"] == "over"
+        ranks, rank_list = self.frozen if over and self.frozen else (self.ranks, self.rank_list)
+        if player and player in ranks:
+            rank, score = ranks[player]
+            gap = rank_list[rank - 2][1] - score + 1 if rank > 1 else None
+            you = {"rank": rank, "of": len(rank_list), "score": score, "gap": gap}
+            if over:
+                you["awards"] = [a["title"] for a in self.awards or [] if
+                                 self.award_ids.get(a["id"]) == player]  # fmt: skip
+            out["you"] = you
+        if over:
+            out["podium"] = (self.game.frozen_leaders or [])[:3]
+            out["awards"] = self.awards or []
+            out["totals"] = self.totals
+            out["tally"] = self.tally()
+        return out
 
     # ---- host actions (4.2, 10.4) ----------------------------------------------------------------
+    def _new_round_state(self):
+        self.stats.clear()
+        self._powered.clear()
+        self.round_taps = self._milestone = self._peak_nodes = self._pending_before = 0
+        self._last_leader = None
+        self.awards, self.award_ids, self.totals, self.frozen = None, {}, None, None
+        self.feed.clear()
+
     async def start_round(self, now):
         async with self.lock:
             # 4.2: Start leads to WARMUP only from LOBBY or OVER. A second projector tab or a
@@ -294,22 +574,85 @@ class Board:
             round_id = await self.r.incr("storm:round_id")
             await self.r.delete("storm:score")
             self.leaders = []
+            self.ranks, self.rank_list = {}, []
             self.events.clear()
             self.spark.clear()
+            self._new_round_state()
             self.game.start_round(now, round_id)
             return {"round": round_id, "seconds": self.s.round_seconds}
 
     async def reset_round(self):
         async with self.lock:
             self.game.reset()
+            self._new_round_state()
             return {"reset": True}
 
     async def reset_players(self):
         async with self.lock:
-            await self.r.delete("storm:players", "storm:score")
+            await self.r.delete("storm:players", "storm:score", "storm:history")
             self.players, self.player_count, self.leaders = {}, 0, []
+            self.ranks, self.rank_list = {}, []
+            self.joined.clear()
+            self._known_ids = set()
+            self.history, self._history_out = [], []
             self.game.reset()
+            self._new_round_state()
             return {"reset": True, "players": 0}
+
+    async def set_locked(self, locked: bool):
+        if locked:
+            await self.r.set("storm:join_locked", "1")
+        else:
+            await self.r.delete("storm:join_locked")
+        self.locked = locked
+        return {"locked": locked}
+
+    async def kick(self, pid: str):
+        raw = await self.r.hget("storm:players", pid)
+        if raw is None:
+            raise HTTPException(404, "No such player")
+        try:
+            name = json.loads(raw).get("name", "?")
+        except ValueError:
+            name = "?"
+        pipe = self.r.pipeline(transaction=True)
+        pipe.hdel("storm:players", pid)
+        pipe.zrem("storm:score", pid)
+        pipe.delete(f"storm:heavy:{pid}")
+        pipe.set(f"storm:kicked:{pid}", "1", ex=KICK_BLOCK_S)
+        await pipe.execute()
+        self.players.pop(pid, None)
+        self.player_count = len(self.players)
+        self.stats.pop(pid, None)
+        if self._known_ids is not None:
+            self._known_ids.discard(pid)
+        self.rank_list = [(p, sc) for p, sc in self.rank_list if p != pid]
+        self.ranks = {p: (i + 1, sc) for i, (p, sc) in enumerate(self.rank_list)}
+        if self.game.frozen_leaders is None:
+            self.leaders = [self._leader(p, sc) for p, sc in self.rank_list[:LEADERS]]
+        return {"kicked": name}
+
+    async def player_list(self):
+        raw = await self.r.hgetall("storm:players")
+        scores = dict(await self.r.zrevrange("storm:score", 0, RANK_SCAN - 1, withscores=True))
+        rows = []
+        for pid, value in raw.items():
+            try:
+                rec = json.loads(value)
+            except ValueError:
+                continue
+            rows.append({
+                "id": pid, "name": rec.get("name", "?"), "color": rec.get("color", "#f5f5f5"),
+                "bot": bool(rec.get("bot")), "score": int(scores.get(pid, 0)),
+            })  # fmt: skip
+        rows.sort(key=lambda r: (-r["score"], r["name"].lower()))
+        humans = sum(1 for r in rows if not r["bot"])
+        return {"players": rows, "count": len(rows), "humans": humans, "locked": self.locked}
+
+    def set_announcement(self, text: str, now: float):
+        text = clean_announcement(text)
+        self.announce = (text, now + ANNOUNCE_S) if text else None
+        return {"announce": text or None, "seconds": ANNOUNCE_S if text else 0}
 
     def result_object(self, now):
         g, s = self.game, self.s
@@ -496,6 +839,39 @@ class NoStoreJSON(JSONResponse):
         self.headers["cache-control"] = "no-store"
 
 
+def client_address(request: Request) -> str:
+    """The caller's address for the audit log and the login limiter. The first X-Forwarded-For
+    entry can be forged by a client, which is why the login limiter also has a global cap."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if forwarded:
+        return forwarded[:64]
+    return request.client.host if request.client else "unknown"
+
+
+def same_origin(request: Request) -> bool:
+    """A browser sends Origin on every POST; it must name this host (cross-site requests out)."""
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True  # curl and scripts; the cookie is SameSite=Strict and a CSRF token is needed
+    return urlsplit(origin).netloc == request.headers.get("host", "")
+
+
+async def small_json(request: Request) -> dict:
+    """Read a JSON object of at most 2 KB (the board has no body-limit middleware)."""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > BODY_MAX:
+            raise HTTPException(413, "Request body too large")
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        raise HTTPException(400, "The body must be JSON") from None
+    if not isinstance(data, dict):
+        raise HTTPException(400, "The body must be a JSON object")
+    return data
+
+
 def create_app(board: Board | None = None) -> FastAPI:
     pages = {}
 
@@ -503,7 +879,7 @@ def create_app(board: Board | None = None) -> FastAPI:
     async def lifespan(app):
         logging.basicConfig(level=logging.INFO)
         b = app.state.board
-        for name in ("play", "board"):
+        for name in ("play", "board", "admin"):
             f = STATIC_DIR / f"{name}.html"
             if f.exists():
                 pages[name] = f.read_text(encoding="utf-8")
@@ -527,13 +903,40 @@ def create_app(board: Board | None = None) -> FastAPI:
     app = FastAPI(title="storm-board", lifespan=lifespan, default_response_class=NoStoreJSON)
     app.state.board = board or Board(load_settings())
     app.add_middleware(CatchAllMiddleware)
+    sessions = Sessions(app.state.board.s.host_key, app.state.board.s.admin_password_hash)
+    limiter = LoginLimiter()
+    login_gate = asyncio.Semaphore(1)  # one slow password check at a time: CPU stays for SSE
+    app.state.sessions, app.state.limiter = sessions, limiter
 
     def b() -> Board:
         return app.state.board
 
-    def require_key(key: str):
-        if not hmac.compare_digest(key.encode(), b().s.host_key.encode()):
-            raise HTTPException(403, "Wrong host key")
+    def session_of(request: Request):
+        return sessions.verify(request.cookies.get(COOKIE))
+
+    def require_admin(request: Request, write: bool) -> str:
+        """An admin session (cookie, plus a CSRF token to change anything) or, for scripts, the
+        host key in the `X-Host-Key` header. The key in the query string no longer works."""
+        header_key = request.headers.get("x-host-key")
+        if header_key is not None:
+            if not hmac.compare_digest(header_key.encode(), b().s.host_key.encode()):
+                raise HTTPException(403, "Wrong host key")
+            return "key"
+        session = session_of(request)
+        if session is None:
+            if "key" in request.query_params:
+                raise HTTPException(403, "The host key no longer goes in the URL: log in at /admin")
+            raise HTTPException(403, "Admin login required")
+        if write:
+            if not same_origin(request):
+                raise HTTPException(403, "Cross-site request refused")
+            if not sessions.check_csrf(session["nonce"], request.headers.get("x-csrf-token")):
+                raise HTTPException(403, "Missing or wrong CSRF token: reload the page")
+        return "session"
+
+    def admin_action(request: Request, action: str):
+        how = require_admin(request, write=True)
+        return lambda: b().audit_log(f"{action} ({how})", client_address(request))
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_req: Request, exc: StarletteHTTPException):
@@ -547,23 +950,104 @@ def create_app(board: Board | None = None) -> FastAPI:
         html = pages.get(name)
         if html is None:
             raise HTTPException(404, f"The {name} page is not built yet")
-        return Response(html, media_type="text/html", headers={"cache-control": "no-cache"})
+        return Response(
+            html,
+            media_type="text/html",
+            headers={
+                "cache-control": "no-cache",
+                "x-frame-options": "DENY",
+                "referrer-policy": "no-referrer",
+                "x-content-type-options": "nosniff",
+            },
+        )
 
     @app.get("/play")
     async def play():
         return page("play")
 
     @app.get("/board")
-    async def board_page():
+    async def board_page(request: Request):
+        if session_of(request) is None:  # the projector shows the QR: admin only (D-056)
+            return RedirectResponse("/admin?next=board", status_code=302)
         return page("board")
 
+    @app.get("/admin")
+    async def admin_page():
+        return page("admin")
+
+    # ---- admin login (D-056) ---------------------------------------------------------------
+    def is_https(request: Request) -> bool:
+        return request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+
+    @app.post("/admin/login")
+    async def admin_login(request: Request):
+        client = client_address(request)
+        if not same_origin(request):
+            raise HTTPException(403, "Cross-site request refused")
+
+        def refuse_if_locked():
+            wait = limiter.retry_after(client, time.time())
+            if wait:
+                raise HTTPException(
+                    429,
+                    f"Too many failed logins. Try again in {wait} s",
+                    headers={"Retry-After": str(wait)},
+                )
+
+        refuse_if_locked()
+        data = await small_json(request)
+        password = data.get("password")
+        if not isinstance(password, str) or not password:
+            raise HTTPException(400, "Enter the admin password")
+        async with login_gate:
+            refuse_if_locked()  # parallel guesses queue here; the limit holds for each of them
+            ok = await asyncio.to_thread(verify_password, password, b().s.admin_password_hash)
+            if not ok:
+                limiter.failure(client, time.time())
+        if not ok:
+            b().audit_log("login", client, ok=False)
+            raise HTTPException(401, "Wrong password")
+        limiter.success(client)
+        token, expires = sessions.issue()
+        nonce = sessions.verify(token)["nonce"]
+        resp = NoStoreJSON({"admin": True, "csrf": sessions.csrf(nonce), "expires": expires})
+        resp.set_cookie(
+            COOKIE,
+            token,
+            max_age=SESSION_SECONDS,
+            httponly=True,
+            samesite="strict",
+            secure=is_https(request),
+            path="/",
+        )
+        b().audit_log("login", client)
+        return resp
+
+    @app.get("/admin/session")
+    async def admin_session(request: Request):
+        session = session_of(request)
+        if session is None:
+            raise HTTPException(401, "Admin login required")
+        csrf = sessions.csrf(session["nonce"])
+        return {"admin": True, "csrf": csrf, "expires": session["expires"]}
+
+    @app.post("/admin/logout")
+    async def admin_logout(request: Request):
+        done = admin_action(request, "logout")
+        sessions.revoke(request.cookies.get(COOKIE))
+        resp = NoStoreJSON({"admin": False})
+        resp.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+        done()
+        return resp
+
+    # ---- public endpoints --------------------------------------------------------------------
     @app.get("/healthz")
     async def healthz():
         return {"ok": True}
 
     @app.get("/lite")
-    async def lite():
-        return b().lite()
+    async def lite(x_player: str | None = Header(default=None)):
+        return b().lite(x_player)
 
     def join_url(request: Request) -> str:
         return b().s.public_url or f"http://{request.headers.get('host', 'localhost')}/play"
@@ -576,6 +1060,8 @@ def create_app(board: Board | None = None) -> FastAPI:
             "title": s.game_title,
             "threshold": s.threshold_ms,
             "breach_seconds": s.breach_seconds,
+            "round_seconds": s.round_seconds,
+            "grace_seconds": s.grace_seconds,
         }
 
     @app.get("/qr.svg")
@@ -590,6 +1076,7 @@ def create_app(board: Board | None = None) -> FastAPI:
 
     @app.get("/events")
     async def events(request: Request):
+        require_admin(request, write=False)  # the projector stream is for the admin (D-056)
         queue = asyncio.Queue(maxsize=QUEUE_SIZE)
 
         async def stream():
@@ -609,25 +1096,77 @@ def create_app(board: Board | None = None) -> FastAPI:
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    # ---- host actions: admin session + CSRF token, or the X-Host-Key header ---------------------
     @app.post("/host/start")
-    async def host_start(key: str = Query(default="")):
-        require_key(key)
-        return await b().start_round(time.time())
+    async def host_start(request: Request):
+        done = admin_action(request, "start")
+        result = await b().start_round(time.time())
+        done()
+        return result
 
     @app.post("/host/reset")
-    async def host_reset(key: str = Query(default="")):
-        require_key(key)
-        return await b().reset_round()
+    async def host_reset(request: Request):
+        done = admin_action(request, "reset round")
+        result = await b().reset_round()
+        done()
+        return result
 
     @app.post("/host/reset-players")
-    async def host_reset_players(key: str = Query(default="")):
-        require_key(key)
-        return await b().reset_players()
+    async def host_reset_players(request: Request):
+        done = admin_action(request, "reset players")
+        result = await b().reset_players()
+        done()
+        return result
 
     @app.post("/host/save")
-    async def host_save(key: str = Query(default="")):
-        require_key(key)
-        return await b().save_results(time.time())
+    async def host_save(request: Request):
+        done = admin_action(request, "save results")
+        result = await b().save_results(time.time())
+        done()
+        return result
+
+    @app.post("/host/lock")
+    async def host_lock(request: Request):
+        how = require_admin(request, write=True)
+        data = await small_json(request)
+        if not isinstance(data.get("locked"), bool):
+            raise HTTPException(400, 'Send {"locked": true} or {"locked": false}')
+        result = await b().set_locked(data["locked"])
+        action = "lock joining" if data["locked"] else "unlock joining"
+        b().audit_log(f"{action} ({how})", client_address(request))
+        return result
+
+    @app.post("/host/kick")
+    async def host_kick(request: Request):
+        how = require_admin(request, write=True)
+        data = await small_json(request)
+        pid = data.get("id")
+        if not isinstance(pid, str) or not 0 < len(pid) <= 64:
+            raise HTTPException(400, "Send the player id to remove")
+        result = await b().kick(pid)
+        b().audit_log(f"kick {result['kicked']} ({how})", client_address(request))
+        return result
+
+    @app.post("/host/announce")
+    async def host_announce(request: Request):
+        done = admin_action(request, "announce")
+        data = await small_json(request)
+        text = data.get("text", "")
+        if not isinstance(text, str) or len(text) > 500:
+            raise HTTPException(400, "Send a short text (80 characters are shown)")
+        result = b().set_announcement(text, time.time())
+        done()
+        return result
+
+    @app.get("/host/players")
+    async def host_players(request: Request):
+        require_admin(request, write=False)
+        return await b().player_list()
+
+    @app.get("/host/audit")
+    async def host_audit(request: Request):
+        require_admin(request, write=False)
+        return {"entries": list(b().audit)}
 
     return app
 

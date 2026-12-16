@@ -263,6 +263,8 @@ def join(body: JoinBody):
     name = sanitise_name(body.name, body.bot)
     if not name:
         raise HTTPException(status_code=400, detail="Use letters or numbers in your name")
+    if r.exists("storm:join_locked"):
+        raise HTTPException(status_code=403, detail="Joining is closed by the host")  # D-057
     if r.hlen("storm:players") >= settings.max_players:
         raise HTTPException(status_code=503, detail="The game is full")
     seq = r.incr("storm:player_seq")
@@ -282,7 +284,11 @@ def fire(request: Request, x_player: str = Header(), x_last_rtt: str | None = He
     pipe.incr(rl_key)
     pipe.expire(rl_key, 2)
     pipe.exists(f"storm:heavy:{x_player}")
-    count, _, heavy_flag = pipe.execute()
+    pipe.exists(f"storm:kicked:{x_player}")
+    count, _, heavy_flag, kicked = pipe.execute()
+    if kicked:  # removed by the host: refuse now, not when the 30 s player cache ends (D-057)
+        _player_cache.pop(x_player, None)
+        raise HTTPException(status_code=403, detail="Unknown player, please join again")
     if count > settings.rate_limit:
         raise HTTPException(status_code=429, detail="Slow down")
 

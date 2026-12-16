@@ -416,3 +416,26 @@ def test_burn_cpu_uses_thread_cpu_time(api):
     start = time.thread_time()
     api.burn_cpu(30)
     assert time.thread_time() - start >= 0.03 - 0.016
+
+
+# ---- admin controls that reach the API (D-057) ----------------------------------------------
+
+
+def test_d_057_join_refused_while_the_host_locks_joining(client, api, player):
+    api.r.set("storm:join_locked", "1")
+    resp = client.post("/api/join", json={"name": "Late"})
+    assert (resp.status_code, resp.json()) == (403, {"detail": "Joining is closed by the host"})
+    assert api.r.hlen("storm:players") == 1  # nobody was added
+    assert _fire(client, player).status_code == 200  # players already in keep playing
+    api.r.delete("storm:join_locked")
+    assert client.post("/api/join", json={"name": "Late"}).status_code == 200
+
+
+def test_d_057_kicked_player_is_refused_at_once_despite_the_cache(client, api, player):
+    assert _fire(client, player).status_code == 200  # the player is now in this pod's cache
+    api.r.hdel("storm:players", player["id"])
+    api.r.set(f"storm:kicked:{player['id']}", "1", ex=60)
+    resp = _fire(client, player)
+    assert (resp.status_code, resp.json()) == (403, {"detail": "Unknown player, please join again"})
+    assert player["id"] not in api._player_cache
+    assert api.r.zscore("storm:score", player["id"]) == 1  # the refused tap scored nothing

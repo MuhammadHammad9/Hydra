@@ -14,6 +14,7 @@ from load_profile import event, feed
 from moto import mock_aws
 
 KEY = "test-host-key"
+HOST = {"X-Host-Key": KEY}  # scripts send the host key in a header (D-056)
 
 
 def run(coro):
@@ -34,7 +35,7 @@ def test_snapshot_has_every_contract_field(mod, make_board):
         "v", "now", "round", "phase", "time_left", "winner", "banner_ms_left", "breach",
         "breach_seconds", "threshold", "p95", "rps", "players", "humans", "heavy_now", "cost",
         "hpa", "nodes", "pods", "dots", "leaders", "spark", "peak_pods", "k8s", "k8s_error",
-        "redis_error",
+        "redis_error", "feed", "joined", "locked", "announce", "awards", "totals", "tally",
     }  # fmt: skip
     assert set(snap) == expected
     assert snap["phase"] == "lobby" and snap["time_left"] is None and snap["p95"] is None
@@ -187,7 +188,13 @@ def test_events_route_headers_first_frame_and_cleanup(mod, make_board):
         return calls["n"] > 1  # connected for the first look, gone for the second
 
     async def scenario():
-        response = await route.endpoint(NS(is_disconnected=disconnected))
+        request = NS(
+            is_disconnected=disconnected,
+            headers={"x-host-key": KEY},  # the stream needs the admin (D-056)
+            cookies={},
+            query_params={},
+        )
+        response = await route.endpoint(request)
         assert response.media_type == "text/event-stream"
         assert response.headers["x-accel-buffering"] == "no"
         assert response.headers["cache-control"] == "no-cache"
@@ -217,7 +224,7 @@ def test_tc_b_09_lite_shape(mod, make_board):
     with client_for(mod, make_board()) as c:
         body = c.get("/lite").json()
     assert set(body) == {"phase", "time_left", "winner", "p95", "threshold", "round", "breach",
-                         "players"}  # fmt: skip
+                         "players", "locked", "msg"}  # fmt: skip
     assert body["phase"] == "lobby" and body["threshold"] == 500
 
 
@@ -242,7 +249,8 @@ def test_tc_b_11_info_join_url(mod, make_board):
     with client_for(mod, make_board()) as c:
         body = c.get("/info", headers={"host": "alb-1.example.com"}).json()
     assert body == {"join_url": "http://alb-1.example.com/play", "title": "Tap Storm",
-                    "threshold": 500, "breach_seconds": 20}  # fmt: skip
+                    "threshold": 500, "breach_seconds": 20, "round_seconds": 150,
+                    "grace_seconds": 45}  # fmt: skip
     with client_for(mod, make_board(PUBLIC_URL="http://x.test/play", GAME_TITLE="Hydra")) as c:
         body = c.get("/info", headers={"host": "ignored"}).json()
     assert (body["join_url"], body["title"]) == ("http://x.test/play", "Hydra")
@@ -254,8 +262,10 @@ def test_routes_root_health_and_pages(mod, make_board):
         assert (root.status_code, root.headers["location"]) == (302, "/play")
         assert c.get("/healthz").json() == {"ok": True}
         assert c.get("/healthz").headers["cache-control"] == "no-store"
-        page = c.get("/board")
+        page = c.get("/play")
         assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+        board = c.get("/board", follow_redirects=False)  # the projector needs a login (D-056)
+        assert (board.status_code, board.headers["location"]) == (302, "/admin?next=board")
         assert c.get("/nope").json()["detail"] and c.get("/nope").status_code == 404
 
 
@@ -373,9 +383,10 @@ def test_tc_b_12_redis_down_sets_error_and_resubscribes(mod, make_board):
 def test_tc_b_07_host_actions(mod, make_board):
     b = make_board()
     with client_for(mod, b) as c:
-        assert c.post("/host/start").status_code == 403  # no key
-        assert c.post("/host/start?key=wrong").json() == {"detail": "Wrong host key"}
-        assert c.post("/host/reset-players?key=").status_code == 403
+        assert c.post("/host/start").status_code == 403  # no key, no session
+        bad = c.post("/host/start", headers={"X-Host-Key": "wrong"})
+        assert (bad.status_code, bad.json()) == (403, {"detail": "Wrong host key"})
+        assert c.post("/host/reset-players", headers={"X-Host-Key": ""}).status_code == 403
         run_in = c.portal.call
         run_in(
             b.r.hset,
@@ -384,20 +395,20 @@ def test_tc_b_07_host_actions(mod, make_board):
             json.dumps({"name": "A", "color": "#fff", "bot": False}),
         )
         run_in(b.r.zincrby, "storm:score", 5, "p1")
-        started = c.post(f"/host/start?key={KEY}").json()
+        started = c.post("/host/start", headers=HOST).json()
         assert started == {"round": 1, "seconds": 150}
         assert run_in(b.r.exists, "storm:score") == 0  # scores cleared
         assert c.get("/lite").json()["phase"] in ("lobby", "warmup")  # next snapshot tick may lag
-        again = c.post(f"/host/start?key={KEY}")  # 4.2: no Start while a round runs (D-054)
+        again = c.post("/host/start", headers=HOST)  # 4.2: no Start while a round runs (D-054)
         assert (again.status_code, again.json()["detail"]) == (
             409,
             "A round is already running; press Reset round first",
         )
-        assert c.post(f"/host/reset?key={KEY}").json() == {"reset": True}
+        assert c.post("/host/reset", headers=HOST).json() == {"reset": True}
         assert run_in(b.r.hlen, "storm:players") == 1  # reset keeps players
         assert b.game.phase(time.time()) == "lobby"
-        assert c.post(f"/host/start?key={KEY}").json()["round"] == 2  # Start again from LOBBY
-        assert c.post(f"/host/reset-players?key={KEY}").json() == {"reset": True, "players": 0}
+        assert c.post("/host/start", headers=HOST).json()["round"] == 2  # Start again from LOBBY
+        assert c.post("/host/reset-players", headers=HOST).json() == {"reset": True, "players": 0}
         assert run_in(b.r.hlen, "storm:players") == 0
 
 
@@ -420,7 +431,7 @@ def test_fr_h_07_dockerfile_turns_the_access_log_off():
     import pathlib
 
     docker = (pathlib.Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
-    assert "--no-access-log" in docker  # uvicorn would otherwise print ?key=<host key>
+    assert "--no-access-log" in docker  # one line per request; old links may still carry ?key=
 
 
 def test_malformed_events_do_not_look_like_a_redis_outage(mod, make_board):
@@ -473,12 +484,16 @@ def test_fr_h_06_key_compared_in_constant_time(mod):
     import inspect
 
     assert "hmac.compare_digest" in inspect.getsource(mod.create_app)
+    import admin_auth
+
+    assert "hmac.compare_digest" in inspect.getsource(admin_auth.verify_password)
 
 
 def test_fr_h_07_host_key_never_logged(mod, make_board, caplog):
     caplog.set_level(logging.DEBUG)
     with client_for(mod, make_board()) as c:
-        c.post(f"/host/start?key={KEY}")
+        c.post("/host/start", headers=HOST)
+        c.post("/host/start", headers={"X-Host-Key": "bad-guess-123"})
         c.post("/host/start?key=bad-guess-123")
     # The test client's own httpx logger prints URLs; only the app's loggers matter here.
     text = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("storm"))
@@ -548,7 +563,7 @@ def test_tc_b_13_save_results_schema_and_key(mod, make_board):
     s3.create_bucket(Bucket="tapstorm-results-test")
     b = _finished_board(make_board)
     with client_for(mod, b) as c:
-        resp = c.post(f"/host/save?key={KEY}")
+        resp = c.post("/host/save", headers=HOST)
     assert resp.status_code == 200
     path = resp.json()["saved"]
     assert path.startswith("s3://tapstorm-results-test/results/round-1-") and path.endswith(".json")
@@ -573,20 +588,20 @@ def test_tc_b_13_save_before_over_is_409(mod, make_board):
     b = make_board(RESULTS_BUCKET="tapstorm-results-test")
     run(b.start_round(time.time()))
     with client_for(mod, b) as c:
-        resp = c.post(f"/host/save?key={KEY}")
+        resp = c.post("/host/save", headers=HOST)
     assert (resp.status_code, resp.json()) == (409, {"detail": "Round is not over yet"})
 
 
 def test_tc_b_13_save_without_bucket_is_400(mod, make_board):
     with client_for(mod, make_board()) as c:
-        assert c.post(f"/host/save?key={KEY}").status_code == 400
+        assert c.post("/host/save", headers=HOST).status_code == 400
 
 
 @mock_aws
 def test_tc_b_13_aws_error_is_500_with_code(mod, make_board):
     b = _finished_board(make_board)  # the bucket does not exist in moto
     with client_for(mod, b) as c:
-        resp = c.post(f"/host/save?key={KEY}")
+        resp = c.post("/host/save", headers=HOST)
     assert (resp.status_code, resp.json()) == (500, {"detail": "NoSuchBucket"})
 
 
@@ -600,7 +615,7 @@ def test_tc_b_13_access_denied_surfaces_the_code(mod, make_board):
     b = _finished_board(make_board)
     b.s3_factory = Denied
     with client_for(mod, b) as c:
-        resp = c.post(f"/host/save?key={KEY}")
+        resp = c.post("/host/save", headers=HOST)
     assert (resp.status_code, resp.json()) == (500, {"detail": "AccessDenied"})
 
 
@@ -618,8 +633,10 @@ def test_fr_g_14_snapshot_logging_is_quiet(mod, make_board, caplog):
 )
 def test_every_host_endpoint_rejects_a_wrong_key(mod, make_board, path):
     with client_for(mod, make_board()) as c:
-        for suffix in ("", "?key=nope", "?key=" + KEY[:-1]):
+        for suffix in ("", "?key=nope", "?key=" + KEY[:-1], "?key=" + KEY):  # never in the URL
             assert c.post(path + suffix).status_code == 403
+        for key in ("nope", KEY[:-1], KEY + "x", ""):
+            assert c.post(path, headers={"X-Host-Key": key}).status_code == 403
 
 
 # ---- static checks of the phone page (the behaviour was driven in a browser, see progress.md) ---
@@ -662,7 +679,7 @@ def test_pages_are_served_once_built(mod, make_board):
     b = make_board()
     with client_for(mod, b) as c:
         assert c.get("/play").status_code == 200 and "<title>" in c.get("/play").text
-        assert c.get("/board").status_code == 200
+        assert c.get("/admin").status_code == 200 and 'type="password"' in c.get("/admin").text
 
 
 # ---- fixes on the bug-free branch -----------------------------------------------------------
@@ -688,7 +705,7 @@ def test_fr_b_09_leaderboard_hides_scores_of_removed_players(make_board):
 def test_unexpected_error_is_one_json_500_and_never_reraised(mod, make_board, monkeypatch, caplog):
     b = make_board()
 
-    def boom():
+    def boom(*_args):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(b, "lite", boom)
@@ -714,7 +731,9 @@ def test_background_errors_log_once_per_outage(make_board, caplog):
 
 
 def test_d_050_default_instance_type_and_cost(mod):
-    s = mod.load_settings({"HOST_KEY": "k"})
+    from admin_test_data import ADMIN_HASH
+
+    s = mod.load_settings({"HOST_KEY": "k", "ADMIN_PASSWORD_HASH": ADMIN_HASH})
     assert s.instance_type == "t3.small"
     assert s.cost_per_hour == 0.10
 

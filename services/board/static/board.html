@@ -37,6 +37,7 @@ box-shadow:inset 0 0 0 1px var(--text);min-width:9ch;text-align:center}
 .chip.over{background:var(--bone);color:var(--on-bone);box-shadow:none}
 @keyframes blink{50%{opacity:.8}}
 .timer{font:800 3.6vw/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em;min-width:4.2ch}
+.timer.final{color:var(--acc);animation:blink .5s steps(2,jump-none) infinite}
 #conn{font:700 max(12px,.94vw) var(--mono);color:var(--amber);letter-spacing:.06em;text-transform:uppercase}
 #conn:empty{display:none}
 .metrics{margin-left:auto;flex-direction:row!important;padding:0!important;border-right:0!important}
@@ -49,9 +50,11 @@ box-shadow:inset 0 0 0 1px var(--text);min-width:9ch;text-align:center}
 #breach i{position:absolute;inset:0 auto 0 0;width:0;background:var(--acc);transition:width .25s linear}
 #breach::after{content:"";position:absolute;inset:0;pointer-events:none;
 background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),var(--bg) calc(5% - 2px) 5%)}
+#breach.hot{box-shadow:0 0 0 2px var(--acc),0 0 28px rgba(255,74,28,.55)}
 #breachText{font:600 max(12px,.94vw) var(--mono);margin-top:3px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 /* main */
-main{display:grid;grid-template-columns:5% minmax(0,1fr) 30%;gap:var(--u);min-height:0}
+main{display:grid;grid-template-columns:5% minmax(0,1fr) 30%;grid-template-rows:minmax(0,1fr);gap:var(--u);min-height:0}
+#net{grid-column:1;grid-row:1}#nodes,#lobby{grid-column:2;grid-row:1}#rail{grid-column:3;grid-row:1}
 #net{position:relative;overflow:hidden;background:var(--panel-2);border:1px solid var(--line);display:flex;
 align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);
 background-image:repeating-linear-gradient(180deg,transparent 0 22px,rgba(255,74,28,.10) 22px 24px);
@@ -81,14 +84,28 @@ box-shadow:0 0 8px 1px currentColor}
 .dot.h{width:14px;height:14px;box-shadow:0 0 0 3px rgba(255,194,51,.85),0 0 16px 4px rgba(255,194,51,.5)}
 /* rail */
 #rail{display:flex;flex-direction:column;gap:var(--u);min-height:0}
-#qr{text-align:center}#qr img{width:min(14vw,24vh);background:#fff;padding:8px;margin-top:.4em}
-#joinUrl{font:700 max(12px,.94vw) var(--mono);word-break:break-all;margin-top:.3em}
+/* lobby: big QR, head count and the wall of names (D-058) */
+#lobby{position:relative;z-index:2;background:var(--panel-2);border:1px solid var(--line);display:grid;
+grid-template-columns:auto minmax(0,1fr);gap:calc(var(--u)*2.5);padding:calc(var(--u)*2);min-height:0;overflow:hidden}
+#lobbyQr{display:flex;flex-direction:column;gap:calc(var(--u)*.8);min-height:0}
+#qrImg{width:min(24vw,46vh);aspect-ratio:1;background:#fff;padding:12px;display:block}
+#joinUrl{font:800 max(14px,1.2vw) var(--mono);word-break:break-all;max-width:min(24vw,46vh)}
+#lobbyRight{display:flex;flex-direction:column;gap:var(--u);min-width:0;min-height:0}
+#lobbyCount{font:900 max(56px,6.5vw)/.85 var(--display);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+#lobbySub{font:700 max(14px,1.15vw) var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+#lobbyLock{background:var(--amber);color:var(--on-amber);font:800 max(13px,1vw) var(--mono);letter-spacing:.08em;padding:.5em .8em;text-transform:uppercase;align-self:flex-start}
+#wall{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.6);align-content:flex-start;overflow:hidden;min-height:0;flex:1}
+.who{display:inline-flex;align-items:center;gap:.5em;padding:.35em .7em;border:1px solid var(--line-2);background:var(--panel);
+font:700 max(13px,1.05vw) var(--mono);white-space:nowrap}
+.who.new{animation:appear .45s var(--spring);border-color:var(--bone)}
+.who i{width:.8em;height:.8em;display:inline-block;flex:none}
 .lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .lb li{display:flex;gap:.7em;align-items:center;padding:.38em 0;border-top:1px solid var(--line);font-family:var(--mono)}
 .lb li:first-child{border-top:0}
 .lb .dotc{width:.85em;height:.85em;flex:none}
 .lb .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb .sc{font-variant-numeric:tabular-nums;font-weight:800}
+.lb .mv{color:var(--amber);font-weight:800;width:1.1em;flex:none;text-align:center}
 #spark{width:100%;height:7vh;display:block;margin-top:.4em}
 #hpa{font:600 max(12px,.94vw) var(--mono);margin-top:.4em;letter-spacing:.02em}
 #finale{border-color:var(--acc);font:800 max(12px,.95vw) var(--mono);text-transform:uppercase;letter-spacing:.04em;
@@ -101,23 +118,53 @@ padding:.55em .6em;animation:slam .5s var(--spring);text-wrap:balance;box-shadow
 #winner.players{background:var(--acc);color:var(--on-acc)}#winner.cloud{background:var(--bone);color:var(--on-bone)}
 @keyframes slam{from{transform:translateY(-130%) scale(.96)}to{transform:none}}
 /* summary card: takes over when the 8 s winner banner ends; leaves the rail visible */
-#card{position:fixed;left:8%;right:33%;top:24vh;z-index:6;border:2px solid var(--bone);padding:calc(var(--u)*2);
+#card{position:fixed;left:8%;right:33%;top:15vh;z-index:6;border:2px solid var(--bone);padding:calc(var(--u)*2);
 box-shadow:0 30px 80px -20px rgba(0,0,0,.8);animation:appear .4s var(--ease)}
 #cardWinner{display:block;font:900 3.2vw/1 var(--display);letter-spacing:-.04em;text-transform:uppercase;margin:.2em 0 .5em}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--u)}
 .stats b{display:block;font:800 max(32px,2.5vw)/1.1 var(--mono);font-variant-numeric:tabular-nums}
+.awards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--u);margin-top:calc(var(--u)*1.5)}
+.award{border:1px solid var(--line-2);padding:calc(var(--u)*.9);display:flex;flex-direction:column;gap:.25em;min-width:0;animation:appear .4s var(--spring) both}
+.award:nth-child(2){animation-delay:.15s}.award:nth-child(3){animation-delay:.3s}.award:nth-child(4){animation-delay:.45s}
+.award b{font:900 max(15px,1.35vw)/1 var(--display);text-transform:uppercase;color:var(--amber);letter-spacing:-.01em}
+.award .nm{display:flex;align-items:center;gap:.5em;font:800 max(15px,1.3vw) var(--mono);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.award .nm i{width:.8em;height:.8em;flex:none}
+.award small{font:600 max(11px,.9vw) var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+#cardTally{margin-top:calc(var(--u)*1.2)}
+/* game feed callouts, countdown, host announcement (D-058) */
+#callouts{position:fixed;left:50%;top:24vh;transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;
+gap:calc(var(--u)*.8);pointer-events:none;width:min(60vw,1000px)}
+.callout{font:900 max(18px,2vw)/1.05 var(--display);letter-spacing:-.02em;text-transform:uppercase;padding:.45em .9em;
+background:var(--bone);color:var(--on-bone);box-shadow:0 20px 60px -15px rgba(0,0,0,.85);animation:slam .45s var(--spring);text-align:center;
+max-width:100%;transition:opacity .4s,transform .4s}
+.callout.power{background:var(--amber);color:var(--on-amber)}
+.callout.pending,.callout.breach,.callout.milestone{background:var(--acc);color:var(--on-acc)}
+.callout.lead,.callout.join{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 2px var(--bone),0 20px 60px -15px rgba(0,0,0,.85)}
+.callout.join{font-size:max(14px,1.25vw)}
+.callout i{display:inline-block;width:.7em;height:.7em;margin-right:.45em;vertical-align:.04em}
+.callout.out{opacity:0;transform:translateY(-12px)}
+#countdown{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#countdown b{font:900 28vw/1 var(--display);color:var(--acc);text-shadow:0 24px 90px rgba(0,0,0,.9);animation:countIn 1s var(--ease) both}
+#countdown b.go{color:var(--bone);font-size:20vw}
+@keyframes countIn{from{transform:scale(1.5);opacity:0}15%{transform:scale(1);opacity:1}80%{opacity:1}to{transform:scale(.92);opacity:0}}
+#announce{position:fixed;left:50%;bottom:calc(var(--u)*8);transform:translateX(-50%);z-index:7;max-width:80vw;background:var(--amber);color:var(--on-amber);
+font:900 max(18px,2.2vw)/1.1 var(--display);text-transform:uppercase;letter-spacing:-.01em;padding:.5em 1.1em;text-align:center;
+box-shadow:0 20px 60px -15px rgba(0,0,0,.85);animation:slam .45s var(--spring)}
+#announce small{display:block;font:800 max(11px,.85vw) var(--mono);letter-spacing:.12em;opacity:.8}
 /* host */
 #host{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line)}
-#host button{min-height:44px;padding:0 1.3em;border:0;border-right:1px solid var(--line);border-radius:0;
+#host button,#host a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;padding:0 1.3em;border:0;border-right:1px solid var(--line);border-radius:0;
 background:var(--panel);color:var(--text);font:800 max(12px,.94vw) var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
 transition:background .12s,transform .08s}
-#host button:not([disabled]){background:var(--bone);color:var(--on-bone)}
-#host button:not([disabled]):hover{background:var(--acc);color:var(--on-acc)}
+#host button:not([disabled]),#host a{background:var(--bone);color:var(--on-bone)}
+#host button:not([disabled]):hover,#host a:hover{background:var(--acc);color:var(--on-acc)}
+#host #bSound{background:var(--panel);color:var(--text)}
 #host button:not([disabled]):active{transform:translateY(1px)}
 #host button[disabled]{color:#7d7d77;cursor:default}
 button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 #toast{margin-left:auto;align-self:center;padding:0 1em;background:transparent;font:700 max(12px,.94vw) var(--mono)}#toast.bad{color:#ff9d80}
-@media (max-width:900px){main{grid-template-columns:1fr}#net{display:none}}
+@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#net{display:none}
+#nodes,#lobby{grid-column:1}#rail{grid-column:1;grid-row:2}}
 /* reduced motion: no flying dots; a served pod keeps a still outline until the next snapshot */
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}
 .pod.hit{outline:3px solid var(--text);outline-offset:1px}}
@@ -126,7 +173,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 <body>
 <div id="app">
   <header>
-    <div class="title"><b id="title">TAP STORM</b><span class="label">Crowd vs cloud</span></div>
+    <div class="title"><b id="title">TAP STORM</b><span class="label" id="tally">Crowd vs cloud</span></div>
     <span id="chip" class="chip" aria-live="polite">LOBBY</span>
     <span id="timer" class="timer">0:00</span><span id="conn" role="status"></span>
     <div class="metrics">
@@ -143,11 +190,17 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   <main>
     <div id="net"><span class="label">Internet</span></div>
     <div id="nodes"></div>
-    <aside id="rail">
-      <div id="qr" class="card" hidden>
-        <span class="label">Scan to join</span><br>
-        <img id="qrImg" alt="QR code to join the game" src="/qr.svg"><div id="joinUrl"></div>
+    <section id="lobby" aria-label="Join the game" hidden>
+      <div id="lobbyQr"><span class="label">Scan to join</span><img id="qrImg" alt="QR code to join the game" src="/qr.svg"><div id="joinUrl"></div></div>
+      <div id="lobbyRight">
+        <span class="label">Ready to fight the cloud</span>
+        <b id="lobbyCount">0</b>
+        <span id="lobbySub">Waiting for players</span>
+        <span id="lobbyLock" hidden>Joining closed by the host</span>
+        <div id="wall" aria-live="polite"></div>
       </div>
+    </section>
+    <aside id="rail">
       <div class="card"><span class="label">Top 5</span><ol id="lb" class="lb" style="margin:.4em 0 0;padding:0"></ol></div>
       <div class="card" id="sparkCard"><span class="label">p95, last 60 s (dashed: threshold)</span>
         <svg id="spark" viewBox="0 0 120 40" preserveAspectRatio="none" role="img" aria-label="p95 history"></svg></div>
@@ -158,8 +211,11 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   <div id="host" hidden>
     <button id="bStart" type="button">Start round</button>
     <button id="bReset" type="button">Reset round</button>
+    <button id="bLock" type="button">Lock joining</button>
     <button id="bPlayers" type="button">Reset players</button>
     <button id="bSave" type="button">Save results to S3</button>
+    <a id="bConsole" href="/admin" target="_blank" rel="noopener">Console</a>
+    <button id="bSound" type="button" aria-pressed="true">Sound: click to enable</button>
     <span id="toast" role="status"></span>
   </div>
 </div>
@@ -169,20 +225,26 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   <div class="stats">
     <div><span class="label">Peak pods</span><b id="cardPods">-</b></div>
     <div><span class="label">Peak req/s</span><b id="cardRps">-</b></div>
-    <div><span class="label">Cost</span><b id="cardCost">-</b></div>
+    <div><span class="label">Taps</span><b id="cardTaps">-</b></div>
   </div>
+  <div id="cardAwards" class="awards"></div>
+  <div id="cardTally" class="label"></div>
 </section>
+<div id="callouts" aria-live="polite"></div>
+<div id="countdown" aria-hidden="true"></div>
+<div id="announce" role="status" hidden><small>From the host</small><span id="announceText"></span></div>
 
 <script>
 "use strict";
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var MAX_DOTS = 300, FLIGHT_MS = 600;
-  var snap = null, info = { threshold: 500, breach_seconds: 20 };
+  var MAX_DOTS = 300, FLIGHT_MS = 600, MAX_CALLOUTS = 3, CALLOUT_MS = 3200;
+  var snap = null, info = { threshold: 500, breach_seconds: 20, round_seconds: 150, grace_seconds: 45 };
   var podEls = {}, colEls = {}, activeDots = 0, goneTimers = {};
   var peakRps = null, peakRound = null; // the snapshot has no peak req/s: tracked here per round
-  var key = new URLSearchParams(location.search).get("key");
+  var csrf = null, lastFeed = null, wallKeys = {}, wallSig = "", lastRanks = {}, movedAt = {};
+  var warmEndAt = null, counted = {}, goRound = null, breachMark = 0, overRound = null;
 
   function text(el, v) { if (el.textContent !== String(v)) el.textContent = v; }
   function tick(el, v) {
@@ -197,15 +259,114 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   }
   function shortPod(name) { return name.slice(-4); }
   function shortNode(n) { return n.short || (n.name.length > 12 ? n.name.slice(0, 6) + "..." + n.name.slice(-4) : n.name); }
+  function swatch(color) { var i = document.createElement("i"); i.style.background = color; return i; }
+
+  // ---- sound: synthesised, no files; browsers allow it after the first click or key ----------
+  var audio = null, soundOn = true, unlocked = false;
+  function unlockAudio() {
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    if (!audio) audio = new C();
+    if (audio.state === "suspended") audio.resume();
+    unlocked = true; soundLabel();
+  }
+  function soundLabel() {
+    var b = $("bSound");
+    text(b, !unlocked ? "Sound: click to enable" : soundOn ? "Sound on (M)" : "Sound off (M)");
+    b.setAttribute("aria-pressed", soundOn ? "true" : "false");
+  }
+  function tone(freq, dur, type, vol, delay, toFreq) {
+    if (!audio || !soundOn || !unlocked) return;
+    var t = audio.currentTime + (delay || 0), o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+    if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.12, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  var SFX = {
+    count: function () { tone(440, 0.16, "square", 0.12); },
+    go: function () { tone(660, 0.12, "square", 0.14); tone(990, 0.4, "square", 0.14, 0.1); },
+    power: function () { tone(260, 0.3, "sawtooth", 0.1, 0, 1300); },
+    scale: function () { tone(330, 0.1, "triangle", 0.16); tone(495, 0.14, "triangle", 0.16, 0.09); },
+    node: function () { tone(220, 0.18, "triangle", 0.16); tone(330, 0.18, "triangle", 0.16, 0.14); tone(440, 0.3, "triangle", 0.16, 0.28); },
+    pending: function () { tone(180, 0.22, "sawtooth", 0.1); tone(150, 0.3, "sawtooth", 0.1, 0.2); },
+    lead: function () { tone(880, 0.08, "sine", 0.14); tone(1175, 0.12, "sine", 0.12, 0.07); },
+    milestone: function () { [523, 659, 784].forEach(function (f, i) { tone(f, 0.12, "square", 0.1, i * 0.08); }); },
+    breach: function () { tone(740, 0.1, "square", 0.12); tone(740, 0.1, "square", 0.12, 0.16); },
+    join: function () { tone(1320, 0.05, "sine", 0.06); },
+    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i === 3 ? 0.6 : 0.16, "square", 0.13, i * 0.14); }); },
+    lose: function () { [392, 330, 262].forEach(function (f, i) { tone(f, i === 2 ? 0.6 : 0.22, "triangle", 0.15, i * 0.2); }); }
+  };
+  function sfx(name) { if (SFX[name]) SFX[name](); }
+  ["pointerdown", "keydown"].forEach(function (t) { document.addEventListener(t, unlockAudio, { once: true }); });
+  $("bSound").onclick = function () { if (!unlocked) unlockAudio(); else { soundOn = !soundOn; soundLabel(); } };
+
+  // ---- callouts: one line of the game feed each, at most three on screen ----------------------
+  function callout(kind, msg, color) {
+    var box = $("callouts");
+    while (box.children.length >= MAX_CALLOUTS) box.firstChild.remove();
+    var el = document.createElement("div");
+    el.className = "callout " + kind;
+    if (color) el.appendChild(swatch(color));
+    el.appendChild(document.createTextNode(msg));
+    box.appendChild(el);
+    setTimeout(function () { el.classList.add("out"); setTimeout(function () { el.remove(); }, 450); }, CALLOUT_MS);
+  }
+  function showFeed(s) {
+    var feed = s.feed || [];
+    var top = feed.length ? feed[feed.length - 1].id : 0;
+    if (lastFeed === null || top < lastFeed) { lastFeed = top; return; } // first frame or a restarted board: no replay
+    feed.forEach(function (f) {
+      if (f.id <= lastFeed) return;
+      callout(f.k, f.t, f.c);
+      sfx(f.k);
+    });
+    lastFeed = top;
+  }
+
+  // ---- countdown into BATTLE, breach callouts, final seconds -----------------------------------
+  function countdown(word, go) {
+    if (reduced) return;
+    var box = $("countdown"); box.textContent = "";
+    var b = document.createElement("b"); b.textContent = word; if (go) b.className = "go";
+    box.appendChild(b);
+    setTimeout(function () { if (b.parentNode) b.remove(); }, 1000);
+  }
+  setInterval(function () {
+    if (!snap || snap.phase !== "warmup" || warmEndAt === null) return;
+    var left = Math.ceil((warmEndAt - performance.now()) / 1000);
+    var k = snap.round + ":" + left;
+    if (left >= 1 && left <= 3 && !counted[k]) { counted[k] = true; countdown(String(left)); sfx("count"); }
+  }, 100);
+  function gameMoments(s, prev) {
+    if (s.phase === "warmup" && s.time_left != null) {
+      warmEndAt = performance.now() + (s.time_left - (info.round_seconds - info.grace_seconds)) * 1000;
+    } else warmEndAt = null;
+    if (s.phase === "battle" && prev && prev.phase === "warmup" && goRound !== s.round) {
+      goRound = s.round; countdown("GO!", true); sfx("go");
+    }
+    if (s.phase === "battle") {
+      var bs = info.breach_seconds, left = Math.ceil(bs - s.breach_seconds);
+      if (s.breach <= 0) breachMark = 0;
+      else if (s.breach >= 0.5 && breachMark < 1) { breachMark = 1; callout("breach", "Halfway! " + left + " s to break the cloud"); sfx("breach"); }
+      else if (left <= 5 && left > 0 && breachMark < 2 && bs > 8) { breachMark = 2; callout("breach", left + " s to go! Hold on!"); sfx("breach"); }
+    }
+    if (s.phase === "over" && s.winner && overRound !== s.round && prev && prev.phase !== "over") {
+      overRound = s.round; sfx(s.winner === "players" ? "win" : "lose");
+    }
+  }
 
   // ---- render ---------------------------------------------------------------------------------
   function render(s) {
     // Snapshots are monotonic in now: ignore an older one (9.4). A jump back of more than 5 s is
     // a restarted board on another node with its own clock, so that one is taken.
     if (snap && s.now < snap.now && s.now > snap.now - 5) return;
+    var prev = snap;
     snap = s;
     var chip = $("chip"); text(chip, s.phase.toUpperCase()); chip.className = "chip " + s.phase;
     text($("timer"), fmt(s.time_left));
+    $("timer").classList.toggle("final", s.phase === "battle" && s.time_left != null && s.time_left <= 10);
     tick($("mP95"), s.p95 == null ? "-" : s.p95 + " ms");
     tick($("mRps"), s.rps);
     var want = s.hpa ? s.hpa.desired : s.pods.length;
@@ -213,14 +374,21 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     text($("mCost"), "$" + s.cost.toFixed(2));
     var thr = s.threshold, bs = info.breach_seconds;
     $("breachFill").style.width = (s.phase === "battle" || s.phase === "over" ? Math.min(1, s.breach) * 100 : 0) + "%";
+    $("breach").classList.toggle("hot", s.phase === "battle" && s.breach > 0);
     text($("breachText"), "BREACH p95 >= " + thr + " ms for " + bs + " s in a row: " +
       Math.round(s.breach_seconds) + " / " + bs + " s" + (s.phase === "warmup" ? " (not counted yet)" : ""));
+    var t = s.tally || { players: 0, cloud: 0, rounds: 0 };
+    text($("tally"), t.rounds ? "Session: players " + t.players + " / cloud " + t.cloud : "Crowd vs cloud");
     degraded(s);
+    renderLobby(s);
     renderNodes(s);
     renderRail(s);
     renderWinner(s);
     renderSummary(s);
-    hostButtons(s.phase);
+    renderAnnounce(s);
+    hostButtons(s);
+    gameMoments(s, prev);
+    showFeed(s);
     spawnDots(s.dots || []);
   }
 
@@ -232,6 +400,36 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     if (!msgs.length) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement("div"); el.id = "degraded"; el.className = "banner"; el.setAttribute("role", "alert"); wrap.appendChild(el); }
     text(el, msgs.join(". "));
+  }
+
+  function renderLobby(s) {
+    var lobby = $("lobby");
+    lobby.hidden = s.phase !== "lobby";
+    if (lobby.hidden) return;
+    text($("lobbyCount"), s.players);
+    var bots = s.players - s.humans;
+    text($("lobbySub"), s.players === 0 ? "Waiting for players" :
+      s.humans + (s.humans === 1 ? " person" : " people") + (bots ? " + " + bots + " labeled bots" : "") + " in the game");
+    $("lobbyLock").hidden = !s.locked;
+    var joined = s.joined || [], sig = JSON.stringify(joined);
+    if (sig === wallSig) return;
+    wallSig = sig;
+    var wall = $("wall"), seen = {};
+    wall.textContent = "";
+    joined.forEach(function (j) {
+      var key = j.n + "|" + j.c, el = document.createElement("span");
+      el.className = "who" + (wallKeys[key] ? "" : " new");
+      el.appendChild(swatch(j.c));
+      el.appendChild(document.createTextNode(j.n + (j.b ? " [BOT]" : "")));
+      wall.appendChild(el);
+      seen[key] = true;
+    });
+    if (s.players > joined.length) {
+      var more = document.createElement("span"); more.className = "who";
+      more.textContent = "+" + (s.players - joined.length) + " more";
+      wall.appendChild(more);
+    }
+    wallKeys = seen;
   }
 
   function renderNodes(s) {
@@ -277,16 +475,22 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   }
 
   function renderRail(s) {
-    $("qr").hidden = s.phase !== "lobby";
-    $("sparkCard").hidden = s.phase === "lobby"; // no history yet, and the QR needs the room
+    $("sparkCard").hidden = s.phase === "lobby"; // no history yet
     var lb = $("lb"); lb.textContent = "";
+    var now = Date.now(), ranks = {};
     (s.leaders || []).slice(0, 5).forEach(function (r, i) {
-      var li = document.createElement("li"), d = document.createElement("span"), n = document.createElement("span"), sc = document.createElement("span");
+      var key = r.name + "|" + r.color;
+      ranks[key] = i;
+      if (lastRanks[key] !== undefined && i < lastRanks[key]) movedAt[key] = now; // climbed: show an arrow for 3 s
+      var li = document.createElement("li"), mv = document.createElement("span"), d = document.createElement("span"),
+        n = document.createElement("span"), sc = document.createElement("span");
+      mv.className = "mv"; mv.textContent = movedAt[key] && now - movedAt[key] < 3000 ? "▲" : "";
       d.className = "dotc"; d.style.background = r.color;
       n.className = "nm"; n.textContent = (i + 1) + ". " + r.name + (r.bot ? " [BOT]" : "");
       sc.className = "sc"; sc.textContent = r.score;
-      li.appendChild(d); li.appendChild(n); li.appendChild(sc); lb.appendChild(li);
+      li.appendChild(mv); li.appendChild(d); li.appendChild(n); li.appendChild(sc); lb.appendChild(li);
     });
+    lastRanks = ranks;
     sparkline(s);
     var h = s.hpa;
     text($("hpa"), h ? "HPA " + h.current + " -> " + h.desired + " (min " + h.min + ", max " + h.max + ")  CPU " + (h.cpu == null ? "-" : h.cpu + "%") : "HPA: no data");
@@ -325,16 +529,39 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     } else w.hidden = true;
   }
 
+  var awardsSig = "";
   function renderSummary(s) {
     if (s.round !== peakRound) { peakRound = s.round; peakRps = null; }
     if (s.phase === "warmup" || s.phase === "battle") peakRps = Math.max(peakRps || 0, s.rps);
     var c = $("card");
     c.hidden = !(s.phase === "over" && !(s.banner_ms_left > 0) && s.winner);
-    if (c.hidden) return;
-    text($("cardWinner"), s.winner === "players" ? "Players win" : "Cloud wins");
+    if (c.hidden) { awardsSig = ""; return; }
+    var tot = s.totals || {};
+    text($("cardWinner"), s.winner === "players" ? "Players win round " + s.round : "Cloud wins round " + s.round);
     text($("cardPods"), s.peak_pods);
-    text($("cardRps"), peakRps === null ? "-" : peakRps); // "-" if this page missed the round
-    text($("cardCost"), "$" + s.cost.toFixed(2));
+    text($("cardRps"), tot.peak_rps != null ? tot.peak_rps : peakRps === null ? "-" : peakRps);
+    text($("cardTaps"), tot.taps != null ? tot.taps.toLocaleString() : "-");
+    var t = s.tally || { players: 0, cloud: 0, rounds: 0 };
+    text($("cardTally"), "Session score: players " + t.players + " / cloud " + t.cloud + " (" + t.rounds + (t.rounds === 1 ? " round)" : " rounds)") +
+      "  Cost so far $" + s.cost.toFixed(2));
+    var sig = JSON.stringify(s.awards || []);
+    if (sig === awardsSig) return;
+    awardsSig = sig;
+    var box = $("cardAwards"); box.textContent = "";
+    (s.awards || []).forEach(function (a) {
+      var d = document.createElement("div"), b = document.createElement("b"), nm = document.createElement("span"), sm = document.createElement("small");
+      d.className = "award";
+      b.textContent = a.title;
+      nm.className = "nm"; nm.appendChild(swatch(a.color)); nm.appendChild(document.createTextNode(a.name + (a.bot ? " [BOT]" : "")));
+      sm.textContent = a.what + ": " + a.value;
+      d.appendChild(b); d.appendChild(nm); d.appendChild(sm); box.appendChild(d);
+    });
+  }
+
+  function renderAnnounce(s) {
+    var a = $("announce");
+    if (!s.announce) { a.hidden = true; return; }
+    if (a.hidden || $("announceText").textContent !== s.announce) { a.hidden = false; text($("announceText"), s.announce); sfx("lead"); }
   }
 
   // ---- dots ----------------------------------------------------------------------------------
@@ -360,6 +587,14 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     });
   }
 
+  // ---- session: this page is for the logged-in admin only (D-056) ------------------------------
+  function session() {
+    return fetch("/admin/session", { cache: "no-store" })
+      .then(function (r) { return r.status === 200 ? r.json() : null; })
+      .catch(function () { return undefined; }); // the board is down: not a logout
+  }
+  function toLogin() { location.replace("/admin?next=board"); }
+
   // ---- stream ----------------------------------------------------------------------------------
   function connect() {
     var es = new EventSource("/events");
@@ -367,35 +602,52 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     es.onmessage = function (e) { text($("conn"), ""); try { render(JSON.parse(e.data)); } catch (x) {} };
     es.onerror = function () {
       text($("conn"), "reconnecting...");
-      // 502/503 during a board restart closes the stream for good (readyState 2): open a new one.
-      if (es.readyState === 2) { es.close(); setTimeout(connect, 2000); }
+      // 502/503 during a board restart, or 403 after the session ended, close the stream for
+      // good (readyState 2). Ask which one it was: log in again, or open a new stream.
+      if (es.readyState === 2) {
+        es.close();
+        session().then(function (s) { if (s === null) toLogin(); else setTimeout(connect, 2000); });
+      }
     };
   }
 
   // ---- host bar --------------------------------------------------------------------------------
   function toast(msg, bad) { var t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : ""; clearTimeout(toast.t); toast.t = setTimeout(function () { t.textContent = ""; }, 6000); }
-  function hostCall(action, okMsg) {
-    fetch("/host/" + action + "?key=" + encodeURIComponent(key), { method: "POST" })
-      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+  function hostCall(action, okMsg, body) {
+    var opts = { method: "POST", headers: { "X-CSRF-Token": csrf || "" } };
+    if (body !== undefined) { opts.headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
+    fetch("/host/" + action, opts)
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return [r.status, j]; }); })
       .then(function (a) {
-        if (a[0] === 403) return toast("Wrong host key (403)", true);
+        if (a[0] === 403) {
+          return session().then(function (s) {
+            if (s === null) return toLogin();
+            if (s) csrf = s.csrf;
+            toast("Refused: " + (a[1].detail || "403") + ". Try again.", true);
+          });
+        }
         if (a[0] >= 400) return toast("Failed: " + (a[1].detail || a[0]), true);
         toast(okMsg(a[1]));
       }).catch(function () { toast("Cannot reach the board", true); });
   }
-  function hostButtons(phase) {
+  function hostButtons(s) {
+    var phase = s.phase;
     $("bStart").disabled = !(phase === "lobby" || phase === "over");
     $("bReset").disabled = phase === "lobby";
     $("bSave").disabled = phase !== "over";
+    text($("bLock"), s.locked ? "Unlock joining" : "Lock joining");
   }
-  if (key) {
-    $("host").hidden = false;
-    $("bStart").onclick = function () { hostCall("start", function (j) { return "Round " + j.round + " started"; }); };
-    $("bReset").onclick = function () { hostCall("reset", function () { return "Back to lobby"; }); };
-    $("bPlayers").onclick = function () { if (confirm("Remove every player and score?")) hostCall("reset-players", function () { return "Players cleared"; }); };
-    $("bSave").onclick = function () { hostCall("save", function (j) { return "Saved " + j.saved; }); };
-    hostButtons("lobby");
-  }
+  $("bStart").onclick = function () { hostCall("start", function (j) { return "Round " + j.round + " started"; }); };
+  $("bReset").onclick = function () { hostCall("reset", function () { return "Back to lobby"; }); };
+  $("bLock").onclick = function () {
+    var lock = !(snap && snap.locked);
+    hostCall("lock", function (j) { return j.locked ? "Joining closed" : "Joining open"; }, { locked: lock });
+  };
+  $("bPlayers").onclick = function () { if (confirm("Remove every player and score?")) hostCall("reset-players", function () { return "Players cleared"; }); };
+  $("bSave").onclick = function () { hostCall("save", function (j) { return "Saved " + j.saved; }); };
+  $("host").hidden = false;
+  hostButtons({ phase: "lobby", locked: false });
+  soundLabel();
 
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -404,14 +656,19 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
       var req = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
       if (req && req.catch) req.catch(function () {}); // refused (not allowed in this frame): stay windowed
     }
-    if (k === "h" && key) $("host").hidden = !$("host").hidden;
+    if (k === "h") $("host").hidden = !$("host").hidden;
+    if (k === "m" && unlocked) { soundOn = !soundOn; soundLabel(); }
   });
 
   fetch("/info").then(function (r) { return r.json(); }).then(function (i) {
     info = i; text($("title"), (i.title || "Tap Storm").toUpperCase()); document.title = i.title || "Tap Storm";
     text($("joinUrl"), i.join_url);
   }).catch(function () {});
-  connect();
+  session().then(function (s) {
+    if (s === null) return toLogin();
+    if (s) csrf = s.csrf;
+    connect();
+  });
 })();
 </script>
 </body>
