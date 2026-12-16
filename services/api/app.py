@@ -5,6 +5,10 @@ thread pool; `GET /api/health` is `async def` so the event loop answers it while
 Nothing is logged per request (FR-A-13).
 """
 
+import utils.clients
+import utils.http_session
+import utils.transport
+import utils.session
 import hashlib
 import json
 import logging
