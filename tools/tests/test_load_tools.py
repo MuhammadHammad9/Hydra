@@ -39,6 +39,7 @@ def test_nfr_pf_10_sse_load_holds_n_connections():
 
     async def events(request):
         nonlocal open_now, peak
+        assert request.headers.get("X-Host-Key") == "k"  # D-056: the stream is admin-only
         resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await resp.prepare(request)
         open_now += 1
@@ -55,7 +56,7 @@ def test_nfr_pf_10_sse_load_holds_n_connections():
 
     async def body(url):
         args = sse.parse_args(["--url", url, "--clients", "20", "--duration", "1"])
-        return await sse.run(args)
+        return await sse.run(args, "k")
 
     results = asyncio.run(with_server([web.get("/events", events)], body))
     text, failed = sse.summary(results, 1.0)
@@ -66,10 +67,25 @@ def test_nfr_pf_10_sse_load_holds_n_connections():
 def test_nfr_pf_10_sse_load_reports_failures():
     async def body(url):
         args = sse.parse_args(["--url", url, "--clients", "3", "--duration", "1"])
-        return await sse.run(args)
+        return await sse.run(args, "k")
 
     results = asyncio.run(with_server([], body))  # no /events route: 404
     assert sse.summary(results, 1.0)[1] == 3
+
+
+def test_sse_load_needs_key_and_reports_refusal(capsys):
+    assert sse.main(["--url", "http://127.0.0.1:9"], environ={}) == 2
+    assert "STORM_HOST_KEY" in capsys.readouterr().out
+
+    async def events(request):
+        return web.Response(status=403)
+
+    async def body(url):
+        args = sse.parse_args(["--url", url, "--clients", "2", "--duration", "1"])
+        return await sse.run(args, "wrong")
+
+    results = asyncio.run(with_server([web.get("/events", events)], body))
+    assert {r["status"] for r in results} == {403}
 
 
 @pytest.mark.parametrize(

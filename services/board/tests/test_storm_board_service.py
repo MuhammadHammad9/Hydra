@@ -34,8 +34,9 @@ def test_snapshot_has_every_contract_field(mod, make_board):
     expected = {
         "v", "now", "round", "phase", "time_left", "winner", "banner_ms_left", "breach",
         "breach_seconds", "threshold", "p95", "rps", "players", "humans", "heavy_now", "cost",
-        "hpa", "nodes", "pods", "dots", "leaders", "spark", "peak_pods", "k8s", "k8s_error",
-        "redis_error", "feed", "joined", "locked", "announce", "awards", "totals", "tally",
+        "cost_rate", "hpa", "nodes", "pods", "dots", "leaders", "spark", "peak_pods", "k8s",
+        "k8s_error", "redis_error", "feed", "joined", "locked", "announce", "awards", "totals",
+        "tally",
     }  # fmt: skip
     assert set(snap) == expected
     assert snap["phase"] == "lobby" and snap["time_left"] is None and snap["p95"] is None
@@ -251,7 +252,7 @@ def test_tc_b_11_info_join_url(mod, make_board):
         body = c.get("/info", headers={"host": "alb-1.example.com"}).json()
     assert body == {"join_url": "http://alb-1.example.com/play", "title": "Tap Storm",
                     "threshold": 500, "breach_seconds": 20, "round_seconds": 150,
-                    "grace_seconds": 45}  # fmt: skip
+                    "grace_seconds": 45, "heavy_mult": 5, "power_seconds": 10}  # fmt: skip
     with client_for(mod, make_board(PUBLIC_URL="http://x.test/play", GAME_TITLE="Hydra")) as c:
         body = c.get("/info", headers={"host": "ignored"}).json()
     assert (body["join_url"], body["title"]) == ("http://x.test/play", "Hydra")

@@ -183,7 +183,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
 
 <!-- P3 Play -->
 <section id="p3" class="screen" hidden style="display:flex;flex-direction:column;gap:14px">
-  <div class="row"><span class="label">Time left</span><span id="timer" class="timer">0:00</span></div>
+  <div class="row"><span class="label" id="timerLabel">Time left</span><span id="timer" class="timer">0:00</span></div>
   <div>
     <div class="bar" role="img" aria-label="Breach progress"><i id="breachFill"></i></div>
     <div id="breachText" class="label" style="margin-top:6px;text-transform:none;letter-spacing:.04em">Breach 0 / 20 s</div>
@@ -231,7 +231,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
   var KEY = "tapstorm.player", NAME_KEY = "tapstorm.name", SCORE_KEY = "tapstorm.score";
   var FIRE_EVERY_MS = 100, MAX_IN_FLIGHT = 3, POLL_MS = 2000, OFFLINE_AFTER_MS = 10000;
   var breachSecs = 20; // replaced by /info (BREACH_SECONDS)
-  var HEAVY_MULT = 5; // D-021: a power-up tap scores +5
+  var HEAVY_MULT = 5, POWER_SECS = 10; // D-021, D-022 defaults; /info sends the live values
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -358,7 +358,9 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
     return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
   }
   function renderTimer() {
+    $("timerLabel").textContent = warmEndAt ? "Battle starts in" : "Time left";
     if (timeLeftVal === null) { $("timer").textContent = "-:--"; return; }
+    if (warmEndAt) { $("timer").textContent = fmt((warmEndAt - Date.now()) / 1000); return; }
     $("timer").textContent = fmt(timeLeftVal - (Date.now() - timeLeftAt) / 1000);
   }
 
@@ -374,7 +376,8 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
     // the server's frozen numbers win; before the first poll at OVER the phone's own count stands
     $("rRank").textContent = you ? "#" + you.rank : "-";
     $("rRankSub").textContent = you ? "of " + you.of : "not ranked";
-    $("rScore").textContent = (you ? Math.max(you.score, 0) : score).toLocaleString();
+    // never show fewer points than the phone counted during play (the freeze can lag a tap or two)
+    $("rScore").textContent = (you ? Math.max(you.score, score) : score).toLocaleString();
     var badges = $("badges"); badges.textContent = "";
     (you && you.awards || []).forEach(function (title) {
       var b = document.createElement("span"); b.className = "badge"; b.textContent = title; badges.appendChild(b);
@@ -623,7 +626,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
       .then(function (r) {
         if (r.status >= 500) { apiFail(); powerUsedRound = null; renderPower(); return; }
         apiOk();
-        if (r.status === 200) return r.json().then(function (j) { powerUntil = Date.now() + (j.heavy_for_seconds || 10) * 1000; renderPower(); renderPlay(); });
+        if (r.status === 200) return r.json().then(function (j) { powerUntil = Date.now() + (j.heavy_for_seconds || POWER_SECS) * 1000; renderPower(); renderPlay(); });
         if (r.status === 403) kicked();
         else if (r.status !== 409) powerUsedRound = null; // 429 or 4xx: nothing was activated, allow a retry
         renderPower();
@@ -652,6 +655,8 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
     }
     if (i.round_seconds) roundSecs = i.round_seconds;
     if (i.grace_seconds != null) graceSecs = i.grace_seconds;
+    if (i.heavy_mult) HEAVY_MULT = i.heavy_mult;
+    if (i.power_seconds) POWER_SECS = i.power_seconds;
     if (i && i.title) { $("title").textContent = i.title.toUpperCase(); document.title = i.title; }
   }).catch(function () {});
   $("inviteQr").src = "/qr.svg";

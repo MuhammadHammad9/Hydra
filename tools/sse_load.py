@@ -1,11 +1,16 @@
 """Hold N connections to the board's /events stream (NFR-PF-10, board CPU under 100 clients).
 
-Usage: python tools/sse_load.py --url http://localhost:8080 --clients 100 --duration 60
-Read-only: it only reads the public stream. Exits 1 if any client failed or got no frame.
+Usage: STORM_HOST_KEY=... python tools/sse_load.py --url http://localhost:8080 --clients 100
+
+/events is admin-only (D-056), so the host key is read from the environment variable
+STORM_HOST_KEY and sent in the X-Host-Key header. It is never printed or taken on the command
+line (where shell history would keep it). Read-only otherwise. Exits 1 if any client failed or
+got no frame, and 2 if the key is missing or refused.
 """
 
 import argparse
 import asyncio
+import os
 import sys
 import time
 
@@ -32,6 +37,7 @@ async def client(session, url, stop_at, result):
     async def read():
         async with session.get(f"{url}/events") as resp:
             if resp.status != 200:
+                result["status"] = resp.status
                 return
             async for line in resp.content:
                 if line.startswith(b"data:"):
@@ -46,12 +52,12 @@ async def client(session, url, stop_at, result):
         result["failed"] = True
 
 
-async def run(args):
-    results = [{"frames": 0, "failed": False} for _ in range(args.clients)]
+async def run(args, key):
+    results = [{"frames": 0, "failed": False, "status": 200} for _ in range(args.clients)]
     stop_at = time.monotonic() + args.duration
     timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=15)
     async with aiohttp.ClientSession(
-        timeout=timeout, connector=aiohttp.TCPConnector(limit=0)
+        timeout=timeout, connector=aiohttp.TCPConnector(limit=0), headers={"X-Host-Key": key}
     ) as session:
         await asyncio.gather(*(client(session, args.url, stop_at, r) for r in results))
     return results
@@ -66,14 +72,22 @@ def summary(results, duration):
     ), failed
 
 
-def main(argv=None) -> int:
+def main(argv=None, environ=None) -> int:
     args = parse_args(argv)
+    key = (os.environ if environ is None else environ).get("STORM_HOST_KEY", "")
+    if not key:
+        print("set STORM_HOST_KEY to the host key first: /events is admin-only (D-056)")
+        return 2
     print(f"holding {args.clients} connections to {args.url}/events for {args.duration:g}s")
     try:
-        results = asyncio.run(run(args))
+        results = asyncio.run(run(args, key))
     except KeyboardInterrupt:
         print("stopped by Ctrl+C")
         return 1
+    refused = sorted({r["status"] for r in results if r["status"] != 200})
+    if refused:
+        print(f"the board refused the stream with HTTP {refused} (wrong key, or locked out)")
+        return 2
     text, failed = summary(results, args.duration)
     print(text)
     return 1 if failed else 0

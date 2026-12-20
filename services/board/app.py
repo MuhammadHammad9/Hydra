@@ -79,10 +79,12 @@ class Settings:
     results_bucket: str = ""
     aws_region: str = "us-east-1"
     cost_per_hour: float = 0.10  # [M] 2 x t3.small + ALB + EBS + IPv4 in us-east-1 (D-050, D-053)
+    node_cost_per_hour: float = 0.026  # [M] one more t3.small worker + its IPv4 address (D-061)
     public_url: str = ""
     game_title: str = "Tap Storm"
     work_ms: int = 50
     heavy_mult: int = 5
+    power_seconds: int = 10
     instance_type: str = "t3.small"  # D-050
 
 
@@ -125,8 +127,11 @@ def load_settings(env=None) -> Settings:
         )
     try:
         cost = float(env.get("COST_PER_HOUR") or Settings.cost_per_hour)
+        node_cost = float(env.get("NODE_COST_PER_HOUR") or Settings.node_cost_per_hour)
     except ValueError:
-        raise ValueError("COST_PER_HOUR must be a number") from None
+        raise ValueError("COST_PER_HOUR and NODE_COST_PER_HOUR must be numbers") from None
+    if cost < 0 or node_cost < 0:
+        raise ValueError("COST_PER_HOUR and NODE_COST_PER_HOUR must not be negative")
     d = Settings
     return Settings(
         redis_url=env.get("REDIS_URL") or d.redis_url,
@@ -141,10 +146,12 @@ def load_settings(env=None) -> Settings:
         results_bucket=env.get("RESULTS_BUCKET") or "",
         aws_region=env.get("AWS_REGION") or d.aws_region,
         cost_per_hour=cost,
+        node_cost_per_hour=node_cost,
         public_url=env.get("PUBLIC_URL") or "",
         game_title=env.get("GAME_TITLE") or d.game_title,
         work_ms=_int(env, "WORK_MS", d.work_ms),
         heavy_mult=_int(env, "HEAVY_MULT", d.heavy_mult),
+        power_seconds=_int(env, "POWER_SECONDS", d.power_seconds),
         instance_type=env.get("INSTANCE_TYPE") or d.instance_type,
     )
 
@@ -306,12 +313,12 @@ class Board:
 
     def _note_joins(self, players):
         if self._known_ids is None:  # first read after a start: fill the wall, announce nothing
-            for rec in list(players.values())[-JOINED_LEN:]:
-                self.joined.appendleft(self._chip(rec))
+            for pid, rec in list(players.items())[-JOINED_LEN:]:
+                self.joined.appendleft((pid, self._chip(rec)))
         else:
             new = [pid for pid in players if pid not in self._known_ids]
             for pid in new[-JOINED_LEN:]:
-                self.joined.appendleft(self._chip(players[pid]))
+                self.joined.appendleft((pid, self._chip(players[pid])))
             if new and self.game.phase(time.time()) in ("warmup", "battle"):
                 rec = players[new[0]]
                 more = f" and {len(new) - 1} more" if len(new) > 1 else ""
@@ -359,13 +366,26 @@ class Board:
         }
 
     # ---- snapshot (10.2) ----------------------------------------------------------------------
+    def cost_rate(self, nodes):
+        """[M] Stack cost per hour: COST_PER_HOUR covers the server and one worker; each further
+        ready node adds NODE_COST_PER_HOUR (D-061). An estimate until T-024 measures the rate."""
+        ready = sum(1 for n in nodes if n.get("ready"))
+        return self.s.cost_per_hour + max(0, ready - 2) * self.s.node_cost_per_hour
+
     def build_snapshot(self, now):
         events = self.events
         while events and events[0][0] < now - WINDOW_S:
             events.popleft()
         recent = [e for e in events if e[0] >= now - 2.0]
         rps = round(len(recent) / 2.0, 1)
-        p95 = percentile([e[1] for e in events])
+        g = self.game
+        if g.phase(now) == "battle":
+            # D-061: once BATTLE starts, the rule and the display use battle taps only, so the
+            # breach never starts on a window still full of warm-up latencies.
+            battle_from = g.start + self.s.grace_seconds
+            p95 = percentile([e[1] for e in events if e[0] >= battle_from])
+        else:
+            p95 = percentile([e[1] for e in events])
         self.pod_seen = {n: v for n, v in self.pod_seen.items() if v[0] >= now - 5.0}
         pod_rps = {}
         for e in recent:
@@ -391,6 +411,7 @@ class Board:
         end = g.winner_at if g.winner_at is not None else now
         began = g.start if g.start is not None else self.boot
         humans = sum(1 for p in self.players.values() if not p.get("bot"))
+        cost_rate = self.cost_rate(nodes)
         snap = {
             "v": 1,
             "now": now,
@@ -407,7 +428,8 @@ class Board:
             "players": self.player_count,
             "humans": humans,
             "heavy_now": len({e[2] for e in recent if e[4]}),
-            "cost": round(max(0.0, end - began) / 3600 * self.s.cost_per_hour, 4),
+            "cost": round(max(0.0, end - began) / 3600 * cost_rate, 4),
+            "cost_rate": round(cost_rate, 4),
             "hpa": self.cluster["hpa"],
             "nodes": nodes,
             "pods": pods,
@@ -420,7 +442,7 @@ class Board:
             "redis_error": self.redis_error,
             # D-058: the game layer
             "feed": list(self.feed),
-            "joined": list(self.joined) if phase == "lobby" else [],
+            "joined": [chip for _, chip in self.joined] if phase == "lobby" else [],
             "locked": self.locked,
             "announce": self.announcement(now),
             "awards": self.awards if phase == "over" else None,
@@ -638,6 +660,9 @@ class Board:
         self.players.pop(pid, None)
         self.player_count = len(self.players)
         self.stats.pop(pid, None)
+        kept = [(p, chip) for p, chip in self.joined if p != pid]  # off the lobby wall too
+        self.joined.clear()
+        self.joined.extend(kept)
         if self._known_ids is not None:
             self._known_ids.discard(pid)
         self.rank_list = [(p, sc) for p, sc in self.rank_list if p != pid]
@@ -1087,6 +1112,8 @@ def create_app(board: Board | None = None) -> FastAPI:
             "breach_seconds": s.breach_seconds,
             "round_seconds": s.round_seconds,
             "grace_seconds": s.grace_seconds,
+            "heavy_mult": s.heavy_mult,
+            "power_seconds": s.power_seconds,
         }
 
     @app.get("/qr.svg")

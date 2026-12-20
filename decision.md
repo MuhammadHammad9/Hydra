@@ -66,6 +66,7 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-058 | Game layer: live rank, awards, feed, countdown, lobby wall, session tally | Decided (supersedes part of D-046) |
 | D-059 | Admin ports may allow a second /32 address | Decided |
 | D-060 | An S3-triggered Lambda keeps a season leaderboard | Decided (confirm on AWS in T-045) |
+| D-061 | Accurate readings: battle-only p95, cost rate from nodes, live power-up values | Decided (refines D-039 and D-053) |
 
 ## The rules
 
@@ -275,4 +276,12 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 - **Consequence and trade-off.** Two saves in the same second could both read the old season file and one update would be lost; saves are human clicks minutes apart, so this is accepted (S3 conditional writes would fix it if needed). Cost is inside the free tier [M]. The board does not show the season yet; it is read with `aws s3 cp`. A new provider (`hashicorp/archive` ~> 2.4, locked at 2.8.1 for windows_amd64 and linux_amd64) is a new dependency, which AGENTS.md says the humans approve; it is not applied until they do. PRD chapters 13 and Appendix B do not list these resources; this record is the override, and the plan count becomes 33 (27 + 6), 24 with an existing profile.
 - **Status.** Decided (confirm on AWS in T-045).
 - **Date and task.** 2026-12-16, T-045.
+
+### D-061 Accurate readings: battle-only p95, cost rate from nodes, live power-up values
+- **Decision.** Refines D-039 and D-053. (1) In BATTLE the board computes p95 over taps that arrived after BATTLE began (`start + GRACE_SECONDS`), still the last 10 s and still undefined below 5 samples; in WARMUP it uses the plain 10 s window. The projector, `/lite` and the rule show the same number. (2) The snapshot gains `cost_rate`: `COST_PER_HOUR` (server plus one worker) plus `NODE_COST_PER_HOUR` (new setting, default 0.026 [M]: one more `t3.small` and its IPv4 address in `us-east-1`) for each further ready node; `cost` is the round's elapsed time times that rate. The projector shows it as "Cost (est.)" with three decimals and the hourly rate. (3) `/info` adds `heavy_mult` and `power_seconds`, which the phone uses instead of its built-in 5 and 10. (4) Display fixes with no contract change: the timer counts down to BATTLE during WARMUP, the p95 tile is labeled "Server p95", a removed player leaves the lobby wall, the phone's result never shows fewer points than it counted, and `tools/sse_load.py` sends the host key from `STORM_HOST_KEY` because `/events` is admin-only (D-056).
+- **Alternatives considered.** Keep the full window and require 5 battle samples before the breach may start (two windows to explain). Keep the flat `COST_PER_HOUR` (the tile read $0.00 for whole rounds and ignored the finale's extra machines). Read node prices from the AWS Pricing API (another IAM right and a network call from the board).
+- **Why.** The review of 2026-12-16 found that the first 10 s of BATTLE were judged on warm-up latencies, when pods had not yet scaled, so a breach could start before the battle had really begun: the first tuning set (T-060) cannot be judged fairly that way. PRD 4.2 says the breach counter starts from zero at BATTLE, which this makes true for its input as well. The other items make every number on the screens say what it is.
+- **Consequence and trade-off.** For the first half second of BATTLE p95 is undefined, which resets the breach counter (as D-039 already says for fewer than 5 samples). The cost is still an estimate until T-024 measures it; tuned values of `HEAVY_MULT` and `POWER_SECONDS` must now also be set on the board (the manifest has both). The snapshot and `/info` gain fields; PRD 9.5 and 10.2 are not edited without approval, so this record is the override.
+- **Status.** Decided (refines D-039 and D-053).
+- **Date and task.** 2026-12-20, T-060 preparation.
 

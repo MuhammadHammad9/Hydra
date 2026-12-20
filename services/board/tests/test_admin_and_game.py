@@ -569,3 +569,56 @@ def test_d_058_snapshot_stays_under_8_kb_with_the_game_layer(mod, make_board):
     b.set_announcement("A" * 200, 1000.0)
     size = len(json.dumps(b.build_snapshot(1000.0)))
     assert size < 8192, size
+
+
+# ---- D-061: accurate readings ------------------------------------------------------------------
+
+
+def test_d_061_battle_p95_ignores_warm_up_taps(make_board):
+    b = make_board(GRACE_SECONDS=45, THRESHOLD_MS=500, BREACH_SECONDS=20)
+    t0 = 1000.0
+    run(b.start_round(t0))
+    for i in range(30):  # slow warm-up taps in the last 10 s of WARMUP
+        b.add_event(event(2000), t0 + 36 + i * 0.3)
+    assert b.build_snapshot(t0 + 44.9)["p95"] == 2000  # warm-up still shows its own window
+    snap = b.build_snapshot(t0 + 45.5)  # BATTLE: only battle taps count, none yet
+    assert snap["phase"] == "battle" and snap["p95"] is None and snap["breach_seconds"] == 0
+    for i in range(10):
+        b.add_event(event(100), t0 + 45.6 + i * 0.1)
+    snap = b.build_snapshot(t0 + 46.8)
+    assert snap["p95"] == 100 and snap["breach_seconds"] == 0
+
+
+def test_d_061_cost_rate_follows_ready_nodes(make_board):
+    b = make_board(COST_PER_HOUR="0.10", NODE_COST_PER_HOUR="0.026")
+    two = [{"ready": True}, {"ready": True}]
+    assert b.cost_rate(two) == pytest.approx(0.10)
+    assert b.cost_rate(two + [{"ready": True}, {"ready": False}]) == pytest.approx(0.126)
+    assert b.cost_rate([{"ready": True}]) == pytest.approx(0.10)  # never below the base
+    snap = b.build_snapshot(time.time())
+    assert snap["cost_rate"] == pytest.approx(0.10)
+
+
+@pytest.mark.parametrize("bad", ["-1", "cheap"])
+def test_d_061_cost_settings_are_checked(mod, bad):
+    env = {"HOST_KEY": "k", "ADMIN_PASSWORD_HASH": ADMIN_HASH, "NODE_COST_PER_HOUR": bad}
+    with pytest.raises(ValueError):
+        mod.load_settings(env)
+
+
+def test_d_061_kicked_player_leaves_the_lobby_wall(mod, make_board):
+    b = make_board()
+    add_player(b, "p1", "Rude")
+    add_player(b, "p2", "Kind")
+    run(b.refresh_players())
+    assert {c["n"] for c in b.build_snapshot(time.time())["joined"]} == {"Rude", "Kind"}
+    run(b.kick("p1"))
+    wall = b.build_snapshot(time.time())["joined"]
+    assert [c["n"] for c in wall] == ["Kind"] and "p1" not in json.dumps(wall)
+
+
+def test_d_061_info_sends_power_up_values(mod, make_board):
+    b = make_board(HEAVY_MULT=3, POWER_SECONDS=7)
+    with client_for(mod, b) as c:
+        info = c.get("/info").json()
+    assert info["heavy_mult"] == 3 and info["power_seconds"] == 7

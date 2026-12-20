@@ -177,10 +177,10 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     <span id="chip" class="chip" aria-live="polite">LOBBY</span>
     <span id="timer" class="timer">0:00</span><span id="conn" role="status"></span>
     <div class="metrics">
-      <div class="metric"><span class="label">P95 (10 s)</span><b id="mP95">-</b></div>
+      <div class="metric"><span class="label">Server p95 (10 s)</span><b id="mP95">-</b></div>
       <div class="metric"><span class="label">Req/s</span><b id="mRps">0</b></div>
       <div class="metric"><span class="label">Pods ready/want</span><b id="mPods">0/0</b></div>
-      <div class="metric"><span class="label">Cost</span><b id="mCost">$0.00</b></div>
+      <div class="metric"><span class="label">Cost (est.)</span><b id="mCost">$0.000</b></div>
     </div>
   </header>
   <div id="degradedWrap">
@@ -365,13 +365,15 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     var prev = snap;
     snap = s;
     var chip = $("chip"); text(chip, s.phase.toUpperCase()); chip.className = "chip " + s.phase;
-    text($("timer"), fmt(s.time_left));
+    // In WARMUP the timer counts down to BATTLE, not to the end of the round.
+    text($("timer"), s.phase === "warmup" && s.time_left != null
+      ? "GO IN " + fmt(s.time_left - (info.round_seconds - info.grace_seconds)) : fmt(s.time_left));
     $("timer").classList.toggle("final", s.phase === "battle" && s.time_left != null && s.time_left <= 10);
     tick($("mP95"), s.p95 == null ? "-" : s.p95 + " ms");
     tick($("mRps"), s.rps);
     var want = s.hpa ? s.hpa.desired : s.pods.length;
     text($("mPods"), s.pods.filter(function (p) { return p.state === "ready"; }).length + "/" + want);
-    text($("mCost"), "$" + s.cost.toFixed(2));
+    text($("mCost"), "$" + s.cost.toFixed(3) + (s.cost_rate != null ? " · $" + s.cost_rate.toFixed(2) + "/h" : ""));
     var thr = s.threshold, bs = info.breach_seconds;
     $("breachFill").style.width = (s.phase === "battle" || s.phase === "over" ? Math.min(1, s.breach) * 100 : 0) + "%";
     $("breach").classList.toggle("hot", s.phase === "battle" && s.breach > 0);
@@ -543,7 +545,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     text($("cardTaps"), tot.taps != null ? tot.taps.toLocaleString() : "-");
     var t = s.tally || { players: 0, cloud: 0, rounds: 0 };
     text($("cardTally"), "Session score: players " + t.players + " / cloud " + t.cloud + " (" + t.rounds + (t.rounds === 1 ? " round)" : " rounds)") +
-      "  Cost so far $" + s.cost.toFixed(2));
+      "  Est. cost so far $" + s.cost.toFixed(3));
     var sig = JSON.stringify(s.awards || []);
     if (sig === awardsSig) return;
     awardsSig = sig;

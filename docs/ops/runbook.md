@@ -174,7 +174,7 @@ During the demo, keep three terminals open:
 
 Bots must be on screen as labeled (`BOT-<tag>-NN`) and the video caption must say "BOT" while they run (NFR-AV-06).
 
-If the board shows nothing moving: `curl -N <ALB>/events`. Bursts instead of steady chunks mean the network buffers the stream: switch to the hotspot. If pods restart: `kubectl -n storm describe pod <NAME>` shows "Liveness probe failed"; lower `WORK_MS` or raise `timeoutSeconds`.
+If the board shows nothing moving: `curl -N -H "X-Host-Key: $HK" <ALB>/events` (the stream is admin-only, D-056). Bursts instead of steady chunks mean the network buffers the stream: switch to the hotspot. If pods restart: `kubectl -n storm describe pod <NAME>` shows "Liveness probe failed"; lower `WORK_MS` or raise `timeoutSeconds`.
 
 The one-page sheet to print or keep open is `docs/ops/demo-day.md`.
 
@@ -359,7 +359,7 @@ Work from the outside in: cloud resource, Kubernetes, pod, application.
 | API pods restart in battle | Liveness failing under load | Raise `timeoutSeconds` or lower `WORK_MS` |
 | HPA shows `<unknown>/50%` | No metrics yet | Wait 2 minutes; `kubectl -n storm top pods` |
 | Board shows no pods | RBAC or ServiceAccount | `kubectl auth can-i list pods -n storm --as=system:serviceaccount:storm:storm-board` |
-| Board loads but nothing moves; `curl -N <ALB>/events` arrives in bursts | The venue network buffers the SSE stream | Switch to the hotspot; keep the fallback video |
+| Board loads but nothing moves; `curl -N -H "X-Host-Key: $HK" <ALB>/events` arrives in bursts | The venue network buffers the SSE stream | Switch to the hotspot; keep the fallback video |
 | QR shows the wrong address | Proxy peculiarity | Set `PUBLIC_URL` on the board |
 | Save returns 400 | `RESULTS_BUCKET` empty | Fix env, apply |
 | Save returns `AccessDenied` | Wrong bucket or region, or hop limit 1 | Compare with `terraform -chdir=infra output -raw results_bucket`; check IMDS settings |

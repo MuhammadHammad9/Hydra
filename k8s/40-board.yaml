@@ -98,6 +98,10 @@ spec:
               value: "5"
             - name: COST_PER_HOUR               # [M] estimate for 2 x t3.small in us-east-1 (D-053); replace with the T-024 measurement
               value: "0.10"
+            - name: NODE_COST_PER_HOUR          # [M] each worker beyond the first: t3.small + IPv4 (D-061)
+              value: "0.026"
+            - name: POWER_SECONDS               # must equal the API value; the phone reads it from /info
+              value: "10"
             - name: INSTANCE_TYPE               # must equal instance_type in Terraform (D-050); written to the saved result
               value: "t3.small"
             - name: ROUND_SECONDS
