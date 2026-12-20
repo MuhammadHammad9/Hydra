@@ -436,7 +436,7 @@ background:var(--panel-2);color:var(--text);font:600 18px var(--mono);padding:0 
   }
 
   function connect() {
-    es = new EventSource("/events");
+    es = new EventSource("/events?slow=1");
     es.onmessage = function (e) { try { snap = JSON.parse(e.data); render(); } catch (x) {} };
     es.onerror = function () {
       if (es && es.readyState === 2) {

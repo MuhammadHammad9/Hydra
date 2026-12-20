@@ -67,7 +67,7 @@ Run from the repository root. `<ALB>` below means `terraform -chdir=infra output
 | 2 | Kubeconfig (it embeds the server IP) | **HUMAN** (writes a secret-bearing file) | Linux or macOS: `terraform -chdir=infra output -raw kubeconfig_linux_mac`, then run that line inside `infra`. Windows: use `-raw kubeconfig_windows` (plain `output` escapes the quotes) and run the printed line in PowerShell inside `infra`. Then `cd ..` back to the repository root |
 | 3 | Point kubectl at it | **HUMAN** (local env) | bash `export KUBECONFIG="$PWD/infra/kubeconfig.yaml"`; PowerShell `$env:KUBECONFIG = "$PWD\infra\kubeconfig.yaml"` |
 | 4 | Both nodes Ready: `storm-server` and one `agent-i-...` | read | `kubectl get nodes -o wide` (evidence E-03) |
-| 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml` and `k8s/40-board.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address. **Do not commit the filled manifests** (public repository, D-048): after the session put only the image user and bucket placeholders back (`git restore -p k8s/20-api.yaml k8s/40-board.yaml`), keeping tuned values |
+| 5 | Fill placeholders: `YOUR_DOCKERHUB_USER` in `k8s/20-api.yaml`, `k8s/40-board.yaml` and `k8s/45-bots.yaml`; `REPLACE_WITH_RESULTS_BUCKET` and the `AWS_REGION` value in `k8s/40-board.yaml` (bucket from `terraform -chdir=infra output -raw results_bucket`, region from `terraform.tfvars`) | **HUMAN** edits | check: `grep -n "YOUR_\|REPLACE_" k8s/*.yaml` must print nothing (TC-K-01). Optional: set `PUBLIC_URL` on the board if the QR shows the wrong address. **Do not commit the filled manifests** (public repository, D-048): after the session put only the image user and bucket placeholders back (`git restore -p k8s/20-api.yaml k8s/40-board.yaml`), keeping tuned values |
 | 6 | Namespace | **HUMAN** | `kubectl apply -f k8s/00-namespace.yaml` |
 | 7 | Board Secret with the host key and the admin password hash (a command; never in a file). Use the commands in `k8s/secrets.md` (bash and PowerShell variants; the hash script asks for the password twice and prints only the hash) | **HUMAN** | `k8s/secrets.md`. Never print or decode either key from the cluster; to change the password or rotate the key, recreate the Secret and run `kubectl -n storm rollout restart deployment/storm-board` (this logs every admin out) |
 | 8 | Apply all manifests | **HUMAN** | `kubectl apply -f k8s/` |
@@ -170,7 +170,7 @@ During the demo, keep three terminals open:
 |---|---|
 | Pods | `kubectl -n storm get pods -o wide -w` |
 | HPA | `kubectl -n storm get hpa -w` |
-| Bots | `python tools/bots.py --url <ALB> ...` (section 7) |
+| Bots | Admin console, Bots panel: number, speed, power-ups, Set bots (D-065). From a terminal: `python tools/bots.py --url <ALB> ...` (section 7) |
 
 Bots must be on screen as labeled (`BOT-<tag>-NN`) and the video caption must say "BOT" while they run (NFR-AV-06).
 

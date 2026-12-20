@@ -251,7 +251,7 @@ def test_tc_b_11_info_join_url(mod, make_board):
     with client_for(mod, make_board()) as c:
         body = c.get("/info", headers={"host": "alb-1.example.com"}).json()
     assert body == {"join_url": "http://alb-1.example.com/play", "title": "Tap Storm",
-                    "threshold": 500, "breach_seconds": 20, "round_seconds": 75,
+                    "threshold": 500, "breach_seconds": 40, "round_seconds": 75,
                     "grace_seconds": 15, "heavy_mult": 5, "power_seconds": 10}  # fmt: skip
     with client_for(mod, make_board(PUBLIC_URL="http://x.test/play", GAME_TITLE="Hydra")) as c:
         body = c.get("/info", headers={"host": "ignored"}).json()

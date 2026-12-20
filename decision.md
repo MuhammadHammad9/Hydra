@@ -71,7 +71,9 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-063 | Incident timeline: the board measures self-healing (MTTD and MTTR) | Decided (confirm on AWS in T-062, T-063) |
 | D-064 | A calibrated flash-sale simulator predicts each round before it is paid for | Decided ([M] model only) |
 | D-065 | The admin adds bots from the console; phones count a tap when it is sent | Decided |
-| D-066 | A round is 15 s of warm-up and 60 s of battle | Decided (breach length still to be tuned in T-060) |
+| D-066 | A round is 15 s of warm-up and 60 s of battle | Decided (balance tuned in D-068) |
+| D-067 | The live stream is compressed; the admin console gets one snapshot per second | Decided |
+| D-068 | Players win after 40 s of breach in a 60 s battle | Decided (supersedes `BREACH_SECONDS` of D-038) |
 
 ## The rules
 
@@ -375,4 +377,20 @@ Sources:
 - **Why.** The human asked for it on 2026-12-20.
 - **Consequence and trade-off.** The HPA adds its first pods about 30 to 45 s after the load starts, so with `BREACH_SECONDS` 20 the players can win before the cloud has reacted: the first measured rounds (5 bots at 8 per second) ended so at 36 s. T-060 must tune this for the short round; results measured with the 150 s round no longer apply.
 - **Status.** Decided (balance not tuned yet).
+- **Date and task.** 2026-12-20, T-060.
+
+### D-067 The live stream is compressed; the admin console gets one snapshot per second
+- **Decision.** `/events` answers with `Content-Encoding: gzip` when the client accepts it, with one compressor per stream and a flush after every frame, so each snapshot leaves at once. `/events?slow=1`, used by the admin console, sends every fourth snapshot. The projector keeps its four per second.
+- **Alternatives considered.** Fewer snapshots for the projector (less smooth, FR-B-04). Sending only differences (a new protocol in three places). Moving to a nearer region (a rebuild).
+- **Why.** The human reported that requests appear late. Measured on 2026-12-20 from Pakistan to `us-east-1` with three open streams: a snapshot was 1.55 s old on arrival (median), 8.7 s at the 95th percentile and 13.9 s at worst, because frames queued in the connection faster than the link drained them.
+- **Consequence and trade-off.** After the change, during a round on the same network: median 0.26 s, 95th percentile 0.37 s, maximum 0.77 s (285 snapshots). A little more board CPU per stream; the limit for 100 streams (NFR-PF-10) is to be measured in T-051. `tools/sse_load.py` does not ask for gzip and still reads plain frames.
+- **Status.** Decided.
+- **Date and task.** 2026-12-20, T-049.
+
+### D-068 Players win after 40 s of breach in a 60 s battle
+- **Decision.** `BREACH_SECONDS` is 40 (code default and manifest). `WORK_MS` 50, `HEAVY_MULT` 5, `THRESHOLD_MS` 500 and the HPA (2 to 10 pods) stay as in D-038.
+- **Alternatives considered.** 20 s (D-038): players won every short round before the first new pod was ready. Lower `WORK_MS` or a higher threshold: changes what a tap costs, not needed.
+- **Why.** Measured on AWS on 2026-12-20, ASG 1, each round started at 2 pods. With the limit out of the way the longest breach was 31 s (5 bots), 44 s (5 bots with power-ups) and 54 s (10 bots). With 40 s: 5 bots at 8 taps per second without power-ups, cloud won 3 of 3 (longest breach 33, 20 and 37 s); with one power-up each, players won 3 of 4 (the fourth reached 37 s). This meets the stopping rule of PRD 15.3 for Run A and Run B.
+- **Consequence and trade-off.** The runs used 8 taps per second through the cluster's own ingress, not `tools/bots.py` at 10 per second. The two-power-ups-at-once case (TC-L-05) was not run for the short round. Ten or more steady players usually win; the first new pod came 26 to 42 s after Start, so luck still matters.
+- **Status.** Decided.
 - **Date and task.** 2026-12-20, T-060.

@@ -23,6 +23,7 @@ CREW_MAX = 250
 IN_FLIGHT_EACH = 3  # a small crew holds the button like a phone
 IN_FLIGHT_TOTAL = 60  # a large crew sends one tap per bot at a time
 REQUEST_TIMEOUT_S = 15.0
+IDLE_MAX_S = 30.0  # Traefik closes quiet connections after 180 s, and rounds are minutes apart
 BODY_MAX = 16384
 PHASES = ("lobby", "warmup", "battle", "over")
 
@@ -37,7 +38,7 @@ class Client:
 
     async def post(self, path: str, player: str) -> int:
         """Send one empty POST; returns the status, or 0 when the request failed."""
-        conn = self.idle.pop() if self.idle else None
+        conn = self._take()
         reused = conn is not None
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT_S):
@@ -53,10 +54,21 @@ class Client:
             self._close(conn)
             raise
         if keep:
-            self.idle.append(conn)
+            self.idle.append((time.monotonic(), conn))
         else:
             self._close(conn)
         return status
+
+    def _take(self):
+        """The most recently used connection, unless it has been quiet for too long."""
+        if not self.idle:
+            return None
+        used, conn = self.idle.pop()
+        if time.monotonic() - used <= IDLE_MAX_S:
+            return conn
+        self._close(conn)
+        self.close()  # the rest are older still
+        return None
 
     async def _exchange(self, reader, writer, path, player):
         head = (
@@ -83,7 +95,7 @@ class Client:
 
     def close(self):
         while self.idle:
-            self._close(self.idle.pop())
+            self._close(self.idle.pop()[1])
 
 
 class Crew:

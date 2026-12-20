@@ -176,7 +176,7 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 
 - [ ] **T-049** (B, 2 h) [AWS] Admin-controlled bots and instant taps (asked for by the human on 2026-12-20; D-065, D-066)
   Requirements: FR-T-02, FR-P-06, FR-P-09, FR-H-01, NFR-UX-01. Acceptance: the `test_d_065_*` tests pass; the admin sets, changes and removes bots from the console on AWS; a round is 15 s of warm-up and 60 s of battle; the phone's score moves at once on a press.
-  Progress 2026-12-20: built, reviewed (no blocking findings) and deployed as board image 1.3.1 with the new `storm-bots` pod. Local Chrome run: score moved 4 ms after the press while the server took 1,127 ms. On AWS: 2 rounds with 5 admin bots, no failed taps. Open: the projector stream arrives 0.4 to 2.5 s late on this network.
+  Progress 2026-12-20: built, reviewed (no blocking findings) and deployed as board image 1.3.1 with the new `storm-bots` pod. Local Chrome run: score moved 4 ms after the press while the server took 1,127 ms. On AWS: 2 rounds with 5 admin bots, no failed taps. Projector lag found and fixed (D-067, image 1.3.2): snapshot age in play fell from 1.55 s median and 13.9 s worst to 0.26 s and 0.77 s.
 
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
@@ -224,6 +224,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Requirements: FR-G-03, FR-G-04, FR-G-12, FR-K-05, G2, G3, R-02, R-03, R-10. Acceptance: TC-L-01, TC-L-02, TC-L-03, TC-L-05, TC-K-05, TC-K-06, TC-K-07 pass; final constants recorded and a decision superseding D-038 written; manifests match what was tested. Evidence: E-07, E-08, E-11.
   Progress 2026-12-16: first recorded set, ASG 1, constants of D-038 (`evidence/T-060-tune-set1.log`): Run A x3 all cloud; Run B x4 cloud 3, players 1. Not usable for the stopping rule: rounds 2 to 5 started with 8 to 10 pods still up from the round before (only rounds 1, 6 and 7 started at 2 pods: cloud, cloud, players). No constant changed. Next set: wait until the HPA is back at 2 pods before each Start, and fix the warm-up samples counting toward the breach first.
   Progress 2026-12-20: warm-up fix done (D-061: BATTLE p95 uses battle taps only), with the other accuracy fixes from the 2026-12-16 review (cost rate from ready nodes, warm-up countdown, live power-up values on the phone, kicked player off the lobby wall, `sse_load.py` sends the host key). 227 tests; not yet deployed (images 1.2 not built: Docker engine would not start).
+  Progress 2026-12-20 (later): tuned for the 15 s + 60 s round (D-066, D-068): `BREACH_SECONDS` 40; 5 admin bots, every round from 2 pods: no power-ups cloud 3 of 3, with power-ups players 3 of 4. Left: two power-ups at once (TC-L-05).
 - [ ] **T-061** (A+B, 1.5 h) [AWS] Finale: raise ASG max and HPA max, 100 bots for 10 minutes, record Pending pods, the new machine and scale-in times  
   Requirements: FR-B-07, FR-B-08, FR-K-14, FR-T-07, NFR-PF-07, NFR-PF-09, G4, R-05. Acceptance: TC-L-06, TC-L-07, TC-L-08, TC-L-10 pass; timings recorded; ASG pinned back to 1 and stale nodes deleted. Evidence: E-09, E-10.
 - [ ] **T-062** (A, 1 h) [AWS] Machine self-healing: terminate one worker, time the ALB reaction and the replacement  
@@ -326,8 +327,8 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 | 2026-12-16 | Peak API pods with 12 bots at 8/s (round 2, not Run A) | 10 (HPA max), no Pending, 2 nodes; players won about 20 s into battle | 5 s `/lite` and pod samples | T-050 |
 | 2026-12-16 | Peak API pods, first phone round (not Run A) | 6; peak p95 826 ms; cloud won | board totals and HPA events, 2 phones | T-050 |
 |  | p95 at 60 s in Run A (ms) |  |  | T-060 |
-|  | Run B: players won of 4 runs |  |  | T-060 |
-|  | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS |  |  | T-060 |
+| 2026-12-20 | Run B: players won of 4 runs | 3 of 4 | 5 admin bots at 8/s with one power-up each | T-060 |
+| 2026-12-20 | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS | 50 / 5 / 500 / 40 | 7 fair rounds on AWS, 5 admin bots at 8/s | T-060 |
 |  | Pending pods seen in the finale |  |  | T-061 |
 |  | Time until new worker Ready (s, expect 300 to 360) |  |  | T-061 |
 |  | Time until scale-in of the worker (min) |  |  | T-061 |
@@ -387,7 +388,7 @@ Name each file with its id. Status: have, missing, or n/a with a reason.
 Write here when stopping mid-task: what was tried, the exact error, the best hypothesis, files touched, what to do next.
 
 ```
-SECURITY (2026-12-20): DO NOT pull, merge, check out or build from GitHub. Between 2026-12-16 and 2026-12-17 someone force-pushed both branches of Hydra with the owner's account. origin/main (2eb3daf) and claude/gracious-wozniak-mqbr94 (37cf4e7) hold a backdoor: services/api/utils/*.py fetches code from an Ethereum transaction and runs it with node; .env is also removed from .gitignore. The local main branch, images 1.1 and 1.2 and the cluster were checked and are clean. Other repositories of the account show the same force pushes since 2026-11-18. Order: revoke GitHub tokens, SSH keys and sessions first, then overwrite the two branches from the clean local main (needs a human yes for a force push).
+SECURITY (2026-12-20): GitHub was compromised between 2026-12-16 and 2026-12-17: both branches were force-pushed with the owner's account. Commit 2eb3daf (old main) and branch claude/gracious-wozniak-mqbr94 (37cf4e7) hold a backdoor: services/api/utils/*.py fetches code from an Ethereum transaction and runs it with node. On 2026-12-20, at the human's request, main was repaired without a force push: a merge with the "ours" strategy (e840d5f) that takes no content from 2eb3daf. main is safe to clone; never check out 2eb3daf or the claude/gracious-wozniak-mqbr94 branch. Still for the owner: revoke GitHub tokens, SSH keys and sessions, turn on 2FA, delete that branch, and check the other repositories of the account, which show the same force pushes since 2026-11-18.
 
 Infra review notes for the human (2026-12-15), not yet acted on:
 - Windows key file: file_permission 0400 does nothing on NTFS; run icacls on the .pem before ssh (put in T-042 runbook). A locked file can make a re-apply or destroy fail; delete it by hand then.

@@ -144,7 +144,7 @@ def test_d_065_client_speaks_http_and_survives_a_dead_server():
         seen = []
 
         async def handle(reader, writer):
-            for _ in range(2):
+            for _ in range(3):
                 seen.append((await reader.readuntil(b"\r\n\r\n")).decode())
                 writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
             writer.close()
@@ -155,6 +155,9 @@ def test_d_065_client_speaks_http_and_survives_a_dead_server():
         assert len(client.idle) == 1  # kept alive
         assert await client.post("/api/fire", "a1") == 200
         assert "POST /api/fire" in seen[0] and "X-Player: a1" in seen[0]
+        client.idle[:] = [(t - bot_crew.IDLE_MAX_S - 1, c) for t, c in client.idle]
+        assert await client.post("/api/fire", "a1") == 200  # a fresh one replaces an expired one
+        client.close()
         server.close()
         await asyncio.sleep(0.05)
         assert await client.post("/api/fire", "a1") == 0

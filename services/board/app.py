@@ -18,6 +18,7 @@ import pathlib
 import secrets
 import time
 import urllib.request
+import zlib
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -49,6 +50,7 @@ SNAPSHOT_S = 0.25
 CLUSTER_POLL_S = 2.0
 PLAYER_REFRESH_S = 0.5
 CREW_PUSH_S = 0.5
+SLOW_EVERY = 4  # /events?slow=1 (the console) gets one snapshot per second
 CREW_MAX = 250  # of MAX_PLAYERS 300: 50 places stay free for people (D-065)
 PLAYERS_MAX = 300  # MAX_PLAYERS of the API (D-038)
 CREW_RATES = {"calm": 4, "normal": 8, "hard": 10}  # taps per second per bot
@@ -82,7 +84,7 @@ class Settings:
     namespace: str = "storm"
     round_seconds: int = 75  # 15 s warm-up and 60 s battle (D-066)
     grace_seconds: int = 15
-    breach_seconds: int = 20
+    breach_seconds: int = 40  # D-068
     threshold_ms: int = 500
     host_key: str = ""
     admin_password_hash: str = ""
@@ -885,6 +887,28 @@ async def sse_stream(queue, is_disconnected, keepalive=KEEPALIVE_S):
             yield b": keep-alive\n\n"
 
 
+async def gzip_frames(frames):
+    """Compress a live stream, flushing each frame so it leaves at once (D-067).
+
+    Snapshots repeat most of their text, so one compressor per stream shrinks them several times.
+    On a slow or distant link, plain frames queued up and reached the projector seconds late.
+    """
+    packer = zlib.compressobj(6, zlib.DEFLATED, 31)
+    async for frame in frames:
+        yield packer.compress(frame) + packer.flush(zlib.Z_SYNC_FLUSH)
+
+
+async def every_nth(frames, n):
+    """Pass everything except snapshots, of which only every nth goes through."""
+    count = 0
+    async for frame in frames:
+        if frame.startswith(b"data:"):
+            count += 1
+            if count % n != 1:
+                continue
+        yield frame
+
+
 # ---- background tasks (10.2): each sleeps and loops on its own, none awaits another -----------
 async def consume_events(b: Board):
     while True:
@@ -1282,6 +1306,11 @@ def create_app(board: Board | None = None) -> FastAPI:
     async def events(request: Request):
         require_admin(request, write=False)  # the projector stream is for the admin (D-056)
         queue = asyncio.Queue(maxsize=QUEUE_SIZE)
+        slow = request.query_params.get("slow") == "1"
+        packed = "gzip" in request.headers.get("accept-encoding", "").lower()
+        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        if packed:
+            headers |= {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
 
         async def stream():
             # Subscribe only once the body starts, so a client that vanishes first leaks nothing.
@@ -1289,7 +1318,12 @@ def create_app(board: Board | None = None) -> FastAPI:
             if b().latest is not None:  # no blank wait for the first snapshot
                 queue.put_nowait(b().encode(b().latest))
             try:
-                async for chunk in sse_stream(queue, request.is_disconnected):
+                frames = sse_stream(queue, request.is_disconnected)
+                if slow:
+                    frames = every_nth(frames, SLOW_EVERY)
+                if packed:
+                    frames = gzip_frames(frames)
+                async for chunk in frames:
                     yield chunk
             finally:
                 b().subscribers.discard(queue)
@@ -1297,7 +1331,7 @@ def create_app(board: Board | None = None) -> FastAPI:
         return StreamingResponse(
             stream(),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers=headers,
         )
 
     # ---- host actions: admin session + CSRF token, or the X-Host-Key header ---------------------

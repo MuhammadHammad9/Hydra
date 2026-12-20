@@ -75,10 +75,10 @@ def test_tc_b_03_breach_does_not_count_in_warmup(mod):
 def test_tc_b_04_players_win(mod):
     game, clock = _game(mod)
     game.start_round(clock.now, 1)
-    run_ticks(game, clock, 150, lambda t: 600 if t >= 50 else 100)
+    run_ticks(game, clock, 75, lambda t: 600 if t >= 20 else 100)
     assert game.winner == "players" and game.phase(clock.now) == "over"
-    assert clock.now - game.start == pytest.approx(70.0, abs=0.01)  # 50 s plus 20 s
-    assert game.breach_seconds(clock.now) == 20.0 and game.max_breach >= 19.75
+    assert clock.now - game.start == pytest.approx(60.0, abs=0.01)  # 20 s plus 40 s
+    assert game.breach_seconds(clock.now) == 40.0 and game.max_breach >= 39.75
 
 
 def test_tc_b_05_cloud_wins_without_breach(mod):
@@ -120,7 +120,7 @@ def test_fr_g_12_settings_from_environment(mod):
     assert (s.round_seconds, s.grace_seconds, s.breach_seconds, s.threshold_ms) == (
         75,
         15,
-        20,
+        40,
         500,
     )
     s = mod.load_settings({**BASE, "ROUND_SECONDS": "90", "K8S_MODE": "off"})
