@@ -21,6 +21,11 @@ def map_cluster(pod_items, node_items, hpa):
                 "node": p.spec.node_name or None,
                 "state": state,
                 "reason": reason,
+                # D-063: restarts feed the incident timeline; the snapshot leaves them out
+                "restarts": sum(
+                    int(getattr(cs, "restart_count", 0) or 0)
+                    for cs in (getattr(p.status, "container_statuses", None) or [])
+                ),
             }
         )
     nodes = []

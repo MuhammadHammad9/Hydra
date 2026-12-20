@@ -160,6 +160,19 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 - [ ] **T-045** (A+B, 2 h) [AWS] Season leaderboard: S3-triggered Lambda updates `season/season.json` from each saved round (D-060; course alignment idea 1, week 7th and Lab 7)  
   Requirements: FR-R-01, FR-R-02, FR-S-01, G5. Acceptance: the 17 tests in `services/season/tests` pass; `terraform validate` passes and a plan shows 6 to add for the season resources; after a targeted apply, Save to S3 on a finished round makes `season/season.json` appear within 10 s with `rounds` 1; the function log has one line per round and no player id; the role cannot write `results/` (an `aws s3 cp` with the function's policy simulated or `iam simulate-principal-policy` shows deny).
   Progress 2026-12-16: handler, 17 tests (pass), Terraform (log group, role, policy, function, permission, bucket notification) and lock file written; `terraform validate` passes; `terraform plan` read-only: 6 to add for the season resources. infra-checker: one blocking finding fixed (a prefix condition on `ListBucket` would have turned a missing season file into 403); code-reviewer: no blocking findings, should-fix items fixed (bad or old season files, a second save of one round, MVP rule, wins tally). Not applied; the new `hashicorp/archive` provider needs the humans' yes.
+  Progress 2026-12-20: applied at the human's request: 6 added, 0 changed. `simulate-principal-policy`: `results/` denied, `season/` allowed. Re-copying saved round 4 in place fired the S3 event and season.json appeared in about 3 s; rounds 6, 7 and 10 were added by `aws lambda invoke`; a second invoke of the same rounds was not counted twice (rounds 4, cloud 3, players 1). Left: Save to S3 on a newly finished round.
+
+- [ ] **T-046** (A, 1.5 h) [AWS] Live CloudWatch dashboard, alerts and results-bucket lifecycle (D-062; course alignment idea 2, monitoring)  
+  Requirements: FR-I-06, FR-I-08, FR-R-01, NFR-CO-03, NFR-AV-02, G4, G6, R-05. Acceptance: `tools/tests/test_infra_static.py` passes; `terraform validate` passes; the targeted plan of runbook 8C shows `8 to add, 0 to change, 0 to destroy`; a test alarm (`set-alarm-state`) emails the operator; `asg-scaled-out` goes to ALARM in the finale and its time is in Measurements; after destroy the alarm, dashboard and topic lists are empty.
+  Progress 2026-12-20: `infra/observability.tf` (dashboard, SNS topic, 4 alarms, versioning, lifecycle, optional pre-warm schedule), 14 static tests and runbook 8C written; read-only targeted plan: 8 to add, 0 to change. Not applied.
+  Progress 2026-12-20 (later): applied: 8 added, 0 changed; group metrics turned on by CLI; 4 alarms OK; versioning and both lifecycle rules in place. Left: alert email address, test alarm, finale.
+- [ ] **T-047** (A+B, 2 h) Incident timeline on the board: self-healing measured live as MTTD and MTTR, saved scaling timeline (D-063)  
+  Requirements: FR-B-07, FR-B-08, FR-R-02, NFR-AV-01, NFR-AV-02, G4. Acceptance: the 21 `test_d_063_*` tests pass; snapshot frame under 8 KB with 5 incidents; T-062 and T-063 show a machine and a pod incident with times on the projector and in the saved round.
+  Progress 2026-12-20: `board_incidents.py`, the projector card, the console panel and `GET /host/incidents` written; 21 tests pass; a board-made round with a simulated lost node recorded MTTD 1 s and MTTR 31 s and a 66-row timeline. Not run on the cluster.
+  Progress 2026-12-20 (later): deployed in image 1.2. The board Dockerfile did not copy `board_incidents.py` (crash at start, found in the compose stack); fixed, with `tools/tests/test_dockerfiles.py` as guard. Incident times on the cluster still wait for T-062 and T-063.
+- [ ] **T-048** (A+B, 1 h) Flash-sale simulator: predict and tune a round before paying for it (D-064; course weeks 10 and 11, cloud simulation)  
+  Requirements: G2, G3, R-02, R-03, R-15. Acceptance: `tools/tests/test_flash_sim.py` passes; `calibrate` reads the T-060 log and a saved round file; `whatif` and `compare` print tables marked [M]; recalibrated after each AWS tuning set.
+  Progress 2026-12-20: `tools/flash_sim.py`, 25 test cases and `docs/simulator.md` written; calibrated on the two fair runs of tuning set 1 (pod start 15 s, metrics lag 37.5 s); first [M] suggestion `BREACH_SECONDS` 30 or `GRACE_SECONDS` 55, to be decided on AWS in T-060.
 
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
@@ -182,6 +195,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
 - [ ] **T-041** (A+B, 2 h) [AWS] Push images (B), fill placeholders, create the Secret by command, deploy, check every layer with the curl sequence  
   Requirements: FR-K-14, FR-A-14, FR-K-01, FR-K-11, FR-B-12. Acceptance: TC-K-01, TC-K-03, TC-K-04, TC-K-09 pass (SSE through the ALB arrives about 4 per second); ALB targets healthy. Evidence: E-03, E-04, E-06.
   Progress 2026-12-16: images `hammad420/storm-api:1.1` and `storm-board:1.1` pushed (linux/amd64, uid 10001); placeholders filled in a copy outside the repo; Secret created by the human (host key and admin hash); all pods Running, both ALB targets healthy, HPA 2 pods at 1% CPU. Through the ALB: `/api/health`, `/play`, `/admin`, `/lite`, `/info`, `/qr.svg`, `/healthz` answer 200; `/board` and `/board?key=` redirect to `/admin`; `/events` and `/host/start` answer 403 without a session; 3 labeled bots for 20 s: 332 taps, 0 errors, 0 429, client median 390 ms (mostly network from Pakistan). Not run yet: TC-K-09 SSE rate (needs an admin session), TC-K-03 and TC-K-04 by their exact steps.
+  Progress 2026-12-20: images 1.2 pushed and rolled out (API 2 pods on 2 nodes, board 1); stale NotReady node entry deleted; both ALB targets healthy; 3 labeled bots for 20 s through the ALB: 224 taps, 0 errors; no error lines in the pod logs. Roll out before Start: a rollout can add a pod incident to the round.
 
 ### M5 First game on AWS  (owner A+B, day 3)
 
@@ -295,7 +309,7 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 
 | When | What | Value | How measured | Task |
 |---|---|---|---|---|
-| 2026-12-16 | Terraform plan resource count (expect 27 before D-060, 33 after; 24 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
+| 2026-12-16 | Terraform plan resource count (expect 27 before D-060, 33 after, 41 with D-062; 31 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
 |  | Time from `apply` to second node Ready |  |  | T-024 |
 |  | Cost rate with 1 worker ($/h, expect about 0.10 for `t3.small`, D-053) |  |  | T-024 |
 |  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
@@ -369,6 +383,8 @@ Name each file with its id. Status: have, missing, or n/a with a reason.
 Write here when stopping mid-task: what was tried, the exact error, the best hypothesis, files touched, what to do next.
 
 ```
+SECURITY (2026-12-20): DO NOT pull, merge, check out or build from GitHub. Between 2026-12-16 and 2026-12-17 someone force-pushed both branches of Hydra with the owner's account. origin/main (2eb3daf) and claude/gracious-wozniak-mqbr94 (37cf4e7) hold a backdoor: services/api/utils/*.py fetches code from an Ethereum transaction and runs it with node; .env is also removed from .gitignore. The local main branch, images 1.1 and 1.2 and the cluster were checked and are clean. Other repositories of the account show the same force pushes since 2026-11-18. Order: revoke GitHub tokens, SSH keys and sessions first, then overwrite the two branches from the clean local main (needs a human yes for a force push).
+
 Infra review notes for the human (2026-12-15), not yet acted on:
 - Windows key file: file_permission 0400 does nothing on NTFS; run icacls on the .pem before ssh (put in T-042 runbook). A locked file can make a re-apply or destroy fail; delete it by hand then.
 - EC2 vCPU quota: the finale needs 1 server + 3 workers = 8 vCPU; new accounts often allow 5. Check Service Quotas (L-1216C47A) in T-002/T-024.
@@ -395,3 +411,4 @@ Add or reorder tasks only with a line here and, if the scope changes, a decision
 - 2026-12-16: no tasks added or reordered. Bug-fix pass on a separate branch; status lines and Handover updated; decisions D-051 to D-055 written.
 - 2026-12-16: added T-044 (admin login and console, admin controls, game layer), asked for by the humans after M3; placed at the end of M3 because it changes the board and both pages. Scope change recorded in D-056 to D-058. Built on branch `claude/gracious-wozniak-mqbr94` (from `claude/bug-free-prototype`); merged to `main` on 2026-12-16 when the humans asked.
 - 2026-12-16: added T-045 (season Lambda, D-060) after the humans chose idea 1 of `docs/course-alignment.md`; placed after T-044.
+- 2026-12-20: added T-046 (dashboard and alerts, D-062), T-047 (incident timeline, D-063) and T-048 (flash-sale simulator, D-064), built in parallel while the stack waited (`docs/ideas-plan.md`); placed after T-045.

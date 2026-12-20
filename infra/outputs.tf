@@ -43,3 +43,13 @@ output "season_function" {
   description = "Lambda function that updates season/season.json (empty when disabled)"
   value       = local.season == 1 ? aws_lambda_function.season[0].function_name : ""
 }
+
+output "dashboard_url" {
+  description = "D-062: live CloudWatch dashboard for the projector side-screen (needs a console sign-in)."
+  value       = "https://${var.region}.console.aws.amazon.com/cloudwatch/home?region=${var.region}#dashboards/dashboard/${aws_cloudwatch_dashboard.live.dashboard_name}"
+}
+
+output "alerts_topic_arn" {
+  description = "D-062: SNS topic the alarms notify."
+  value       = aws_sns_topic.alerts.arn
+}

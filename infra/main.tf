@@ -51,6 +51,19 @@ locals {
   instance_profile = local.create_iam ? aws_iam_instance_profile.nodes[0].name : var.existing_instance_profile
   # D-060: the season Lambda needs its own role, so Learner Lab (no IAM) skips it.
   season = local.create_iam && var.enable_season_lambda ? 1 : 0
+  # Plain names (not resource references) so the D-062 alarms and dashboard can be planned
+  # with -target without pulling in the worker group (its pinned max would snap back to 3).
+  asg_name             = "${var.project_name}-agents"
+  season_function_name = "${var.project_name}-season"
+  asg_metrics = [
+    "GroupMinSize",
+    "GroupMaxSize",
+    "GroupDesiredCapacity",
+    "GroupInServiceInstances",
+    "GroupPendingInstances",
+    "GroupTerminatingInstances",
+    "GroupTotalInstances",
+  ]
 }
 
 # ---------------------------------------------------------------- network (Week 5)
@@ -355,7 +368,7 @@ resource "aws_launch_template" "agent" {
 }
 
 resource "aws_autoscaling_group" "agents" {
-  name                      = "${var.project_name}-agents"
+  name                      = local.asg_name
   vpc_zone_identifier       = aws_subnet.public[*].id
   min_size                  = 1
   desired_capacity          = 1
@@ -364,6 +377,11 @@ resource "aws_autoscaling_group" "agents" {
   health_check_grace_period = 300
   default_instance_warmup   = 180
   target_group_arns         = [aws_lb_target_group.nodes.arn] # the ASG registers each worker in the ALB
+
+  # D-062: group metrics (free at 1-minute granularity) feed the live dashboard and the
+  # "second loop fired" alarm. Changing these updates the group in place; no replacement.
+  metrics_granularity = "1Minute"
+  enabled_metrics     = local.asg_metrics
 
   launch_template {
     id      = aws_launch_template.agent.id
@@ -457,7 +475,7 @@ resource "aws_iam_role_policy" "season" {
 
 resource "aws_lambda_function" "season" {
   count            = local.season
-  function_name    = "${var.project_name}-season"
+  function_name    = local.season_function_name
   role             = aws_iam_role.season[0].arn
   runtime          = "python3.12"
   handler          = "season.handler"

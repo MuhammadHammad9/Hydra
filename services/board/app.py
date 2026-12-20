@@ -36,6 +36,7 @@ from admin_auth import (
     verify_password,
 )
 from board_cluster import map_cluster, read_cluster  # noqa: F401
+from board_incidents import IncidentTracker
 from board_rules import BANNER_S, MIN_SAMPLES, Game, percentile  # noqa: F401
 
 logger = logging.getLogger("storm.board")
@@ -52,7 +53,7 @@ SPARK_LEN = 60
 LEADERS = 5  # D-040
 RANK_SCAN = 1000  # scores read per refresh for live ranks; MAX_PLAYERS is 300
 FEED_LEN = 6
-FEED_REPEAT_S = {"lead": 5.0, "pending": 20.0, "scale": 2.0}
+FEED_REPEAT_S = {"lead": 5.0, "pending": 20.0, "scale": 2.0, "incident": 5.0, "healed": 5.0}
 JOINED_LEN = 24
 STATS_MAX = 2000
 HISTORY_LEN = 20
@@ -61,6 +62,7 @@ ANNOUNCE_MAX = 80
 AUDIT_LEN = 50
 BODY_MAX = 2048
 TAP_MILESTONES = (1000, 5000, 10000, 25000, 50000, 100000)
+TIMELINE_MAX = 400  # scaling_timeline rows in a saved round, one per second at most (D-063)
 KICK_BLOCK_S = 60  # the API refuses a kicked player at once instead of after its 30 s cache
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -217,6 +219,10 @@ class Board:
         self.locked = False
         self.announce = None  # (text, shown until)
         self.audit = deque(maxlen=AUDIT_LEN)
+        # incident timeline and scaling timeline (D-063); only fed in K8S_MODE=on
+        self.incidents = IncidentTracker()
+        self.timeline = []
+        self._timeline_second = -1
 
     def log_error(self, where, error):
         """Log an error once when it starts or changes, and once when it clears (17.2, D-030)."""
@@ -365,6 +371,23 @@ class Board:
             "score": int(score),
         }
 
+    def on_cluster(self, data, now):
+        """One successful Kubernetes read: update the incident timeline (D-063)."""
+        for kind, text in self.incidents.observe(now, data):
+            self.push_feed(kind, text, now=now)
+
+    def _note_timeline(self, now, ready, nodes):
+        g = self.game
+        if not self.s.k8s_mode or g.start is None or g.winner is not None:
+            return
+        second = int(now - g.start)
+        if second == self._timeline_second or len(self.timeline) >= TIMELINE_MAX:
+            return
+        self._timeline_second = second
+        hpa = self.cluster.get("hpa") or {}
+        nodes_ready = sum(1 for n in nodes if n.get("ready"))
+        self.timeline.append([second, ready, hpa.get("desired"), nodes_ready])
+
     # ---- snapshot (10.2) ----------------------------------------------------------------------
     def cost_rate(self, nodes):
         """[M] Stack cost per hour: COST_PER_HOUR covers the server and one worker; each further
@@ -394,6 +417,7 @@ class Board:
         ready = sum(1 for p in pods if p["state"] == "ready")
         g = self.game
         peak_before = g.peak_pods
+        self._note_timeline(now, ready, nodes)
         g.update(now, p95, rps, ready, self.leaders)
         phase = g.phase(now)
         if phase in ("warmup", "battle"):
@@ -448,6 +472,8 @@ class Board:
             "awards": self.awards if phase == "over" else None,
             "totals": self.totals if phase == "over" else None,
             "tally": self.tally(),
+            # D-063: newest incidents first, at most 5
+            "incidents": self.incidents.snapshot() if self.s.k8s_mode else [],
         }
         self.latest = snap
         return snap
@@ -541,7 +567,13 @@ class Board:
 
     def _pods_and_nodes(self, now, pod_rps):
         if self.s.k8s_mode and (self.cluster["pods"] or not self.k8s_error):
-            pods = [{**p, "rps": pod_rps.get(p["name"], 0)} for p in self.cluster["pods"]]
+            pods = [
+                {
+                    **{k: v for k, v in p.items() if k != "restarts"},
+                    "rps": pod_rps.get(p["name"], 0),
+                }
+                for p in self.cluster["pods"]
+            ]
             return pods, self.cluster["nodes"]
         seen = self.pod_seen
         pods = [
@@ -600,6 +632,8 @@ class Board:
         self._last_leader = None
         self.awards, self.award_ids, self.totals, self.frozen = None, {}, None, None
         self.feed.clear()
+        self.incidents.start_round()
+        self.timeline, self._timeline_second = [], -1
 
     async def start_round(self, now):
         async with self.lock:
@@ -711,6 +745,9 @@ class Board:
             "max_breach_seconds": round(g.max_breach, 1),
             "leaderboard": g.frozen_leaders or [],
             "p95_ms_over_time": g.history,
+            # D-063: self-healing measured live, and the two scaling loops second by second
+            "incidents": self.incidents.round_list() if s.k8s_mode else [],
+            "scaling_timeline": [list(row) for row in self.timeline],
             "settings": {
                 "threshold_ms": s.threshold_ms,
                 "breach_seconds": s.breach_seconds,
@@ -802,6 +839,12 @@ async def poll_cluster(b: Board):
         except Exception as exc:
             b.k8s_error = f"{type(exc).__name__}: {exc}"[:200]
             b.log_error("kubernetes read", type(exc).__name__)
+        else:
+            try:  # a fault in the incident timeline must never look like a Kubernetes outage
+                b.on_cluster(data, time.time())
+                b.log_error("incident timeline", None)
+            except Exception as exc:
+                b.log_error("incident timeline", type(exc).__name__)
         await asyncio.sleep(CLUSTER_POLL_S)
 
 
@@ -1219,6 +1262,13 @@ def create_app(board: Board | None = None) -> FastAPI:
     async def host_audit(request: Request):
         require_admin(request, write=False)
         return {"entries": list(b().audit)}
+
+    @app.get("/host/incidents")
+    async def host_incidents(request: Request):
+        """Every incident of the round, oldest first (D-063); targets are node or pod names."""
+        require_admin(request, write=False)
+        board = b()
+        return {"incidents": board.incidents.round_list() if board.s.k8s_mode else []}
 
     return app
 

@@ -44,6 +44,47 @@ variable "existing_instance_profile" {
   default     = ""
 }
 
+variable "alert_email" {
+  description = "D-062: optional address for alarm emails (SNS asks it to confirm once). Pass with -var or tfvars; never commit it."
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.alert_email == "" || can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
+    error_message = "Leave empty, or give one email address."
+  }
+}
+
+variable "game_threshold_ms" {
+  description = "D-062: the game's p95 threshold (THRESHOLD_MS, D-038), drawn as a line on the dashboard's latency graph."
+  type        = number
+  default     = 500
+  validation {
+    condition     = var.game_threshold_ms >= 50 && var.game_threshold_ms <= 10000
+    error_message = "Give a threshold between 50 and 10000 ms."
+  }
+}
+
+variable "prewarm_at" {
+  description = "D-062: optional flash-sale pre-warm. An RFC3339 UTC time such as 2026-12-21T09:00:00Z (in the future) raises the worker group to prewarm_workers then, and puts it back to 1 thirty minutes later. Empty = off."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.prewarm_at == "" || (can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", var.prewarm_at)) && can(timeadd(var.prewarm_at, "30m")))
+    error_message = "Leave empty, or give a UTC time like 2026-12-21T09:00:00Z."
+  }
+}
+
+variable "prewarm_workers" {
+  description = "D-062: workers to have running from prewarm_at (1 to 3, the group's maximum)."
+  type        = number
+  default     = 2
+  validation {
+    condition     = var.prewarm_workers >= 1 && var.prewarm_workers <= 3 && floor(var.prewarm_workers) == var.prewarm_workers
+    error_message = "Give a whole number from 1 to 3."
+  }
+}
+
 variable "enable_season_lambda" {
   description = "D-060: run a Lambda function on each saved round that updates season/season.json. Needs IAM (off in Learner Lab)."
   type        = bool

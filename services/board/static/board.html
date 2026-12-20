@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
 <title>Tap Storm board</title>
 <style>
 /* Tap Storm projector. Same world as the phone: dark operator console, hazard-orange accent,
@@ -83,7 +84,7 @@ background:repeating-linear-gradient(135deg,#2a0f08 0 6px,#1a0a06 6px 12px);anim
 box-shadow:0 0 8px 1px currentColor}
 .dot.h{width:14px;height:14px;box-shadow:0 0 0 3px rgba(255,194,51,.85),0 0 16px 4px rgba(255,194,51,.5)}
 /* rail */
-#rail{display:flex;flex-direction:column;gap:var(--u);min-height:0}
+#rail{display:flex;flex-direction:column;gap:var(--u);min-height:0;overflow:hidden}
 /* lobby: big QR, head count and the wall of names (D-058) */
 #lobby{position:relative;z-index:2;background:var(--panel-2);border:1px solid var(--line);display:grid;
 grid-template-columns:auto minmax(0,1fr);gap:calc(var(--u)*2.5);padding:calc(var(--u)*2);min-height:0;overflow:hidden}
@@ -108,6 +109,15 @@ font:700 max(13px,1.05vw) var(--mono);white-space:nowrap}
 .lb .mv{color:var(--amber);font-weight:800;width:1.1em;flex:none;text-align:center}
 #spark{width:100%;height:7vh;display:block;margin-top:.4em}
 #hpa{font:600 max(12px,.94vw) var(--mono);margin-top:.4em;letter-spacing:.02em}
+/* self-healing card (D-063): shown while an incident is open and for 60 s after it heals */
+#heal{border-color:var(--amber)}
+#heal.open{border-color:var(--acc)}
+#healHead{display:flex;align-items:baseline;gap:.6em;margin-top:.3em;font-family:var(--mono)}
+#healClock{font:800 max(18px,1.7vw)/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#heal.open #healClock{color:var(--acc);animation:blink 1.2s steps(2,jump-none) infinite}
+#healTarget{font:700 max(12px,.94vw) var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#healText{font:600 max(11px,.9vw) var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-top:.25em}
+#rail.healing #spark{height:4.5vh}
 #finale{border-color:var(--acc);font:800 max(12px,.95vw) var(--mono);text-transform:uppercase;letter-spacing:.04em;
 background:repeating-linear-gradient(135deg,#1a0a06 0 10px,#241008 10px 20px);animation:blink 1.4s steps(2,jump-none) infinite}
 /* banners */
@@ -205,6 +215,8 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
       <div class="card" id="sparkCard"><span class="label">p95, last 60 s (dashed: threshold)</span>
         <svg id="spark" viewBox="0 0 120 40" preserveAspectRatio="none" role="img" aria-label="p95 history"></svg></div>
       <div class="card"><span class="label">Autoscaler</span><div id="hpa">HPA: waiting for data</div></div>
+      <div id="heal" class="card" hidden aria-live="polite"><span class="label">Self-healing</span>
+        <div id="healHead"><b id="healClock">0:00</b><span id="healTarget"></span></div><div id="healText"></div></div>
       <div id="finale" class="card" hidden></div>
     </aside>
   </main>
@@ -494,6 +506,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     });
     lastRanks = ranks;
     sparkline(s);
+    renderHeal(s);
     var h = s.hpa;
     text($("hpa"), h ? "HPA " + h.current + " -> " + h.desired + " (min " + h.min + ", max " + h.max + ")  CPU " + (h.cpu == null ? "-" : h.cpu + "%") : "HPA: no data");
     var pending = s.pods.filter(function (p) { return p.state === "pending"; }).length, bots = s.players - s.humans;
@@ -501,6 +514,40 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
     f.hidden = !(pending > 0 && bots > 0);
     if (!f.hidden) text(f, "FINALE: " + bots + " labeled bots. HPA max " + (h ? h.max : "-") + ". " + pending + " pods are Pending.");
   }
+
+  // ---- self-healing (D-063): live stopwatch since the last healthy read, then MTTD and MTTR ----
+  var healInc = null, clockSkew = 0, HEAL_SHOW_S = 60, OPEN_SHOW_S = 900;
+  function dur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+  }
+  function renderHeal(s) {
+    clockSkew = s.now - Date.now() / 1000;
+    var list = s.incidents || [], pick = null;
+    list.forEach(function (i) {
+      if (pick && pick.state === "open") return;
+      if (i.state === "open" && s.now - i.detected_at <= OPEN_SHOW_S) pick = i;
+      else if (!pick && i.state === "recovered" && s.now - i.recovered_at <= HEAL_SHOW_S) pick = i;
+    });
+    healInc = pick;
+    var card = $("heal");
+    card.hidden = !pick;
+    $("rail").classList.toggle("healing", !!pick);
+    if (!pick) return;
+    card.className = "card" + (pick.state === "open" ? " open" : "");
+    text($("healTarget"), (pick.kind === "node_lost" ? "Machine lost: " : "Pod down: ") + pick.target);
+    text($("healText"), pick.state === "open"
+      ? "Detected in " + dur(pick.mttd_s) + ". Healing..."
+      : "Detected in " + dur(pick.mttd_s) + ", healed in " + dur(pick.mttr_s));
+    healTick();
+  }
+  function healTick() {
+    var i = healInc;
+    if (!i) return;
+    var secs = i.state === "open" ? Date.now() / 1000 + clockSkew - i.lost_at : i.mttr_s;
+    text($("healClock"), fmt(secs));
+  }
+  setInterval(healTick, 1000);
 
   function sparkline(s) {
     var svg = $("spark"), NS = "http://www.w3.org/2000/svg", vals = s.spark || [];

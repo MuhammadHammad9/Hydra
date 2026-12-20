@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
 <meta name="robots" content="noindex">
 <title>Tap Storm admin</title>
 <style>
@@ -85,6 +86,8 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
 .audit .t{color:var(--muted);flex:none}
 .audit .who{color:var(--muted);margin-left:auto;flex:none}
 .audit li.no{color:var(--bad)}
+.inc li .st{flex:none;font-weight:800}
+.inc li.open .st{color:var(--bad)}
 #toast{font:700 14px var(--mono);min-height:1.4em;margin:0}
 #toast.bad{color:var(--bad)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -165,6 +168,11 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
         <input id="filter" type="search" maxlength="16" placeholder="Name">
         <ul id="players" class="players"></ul>
         <p class="notice">Remove takes a player out at once. With joining open they can join again under a new name.</p>
+      </section>
+      <section class="panel" aria-labelledby="hInc">
+        <h2 id="hInc">Incidents this round</h2>
+        <ul id="incidents" class="audit inc"></ul>
+        <p class="notice">Detected: the board saw it (reads every 2 s; Kubernetes calls a node NotReady about 50 s after it stops reporting). Healed: capacity back. Both from the last healthy read.</p>
       </section>
       <section class="panel" aria-labelledby="hAudit">
         <h2 id="hAudit">Admin log</h2>
@@ -353,6 +361,30 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
         li.appendChild(t); li.appendChild(a); li.appendChild(w); ul.appendChild(li);
       });
     }).catch(function () {});
+    call("GET", "/host/incidents").then(function (j) { renderIncidents(j.incidents || []); }).catch(function () {});
+  }
+
+  function dur(sec) {
+    if (sec == null) return "-";
+    sec = Math.max(0, Math.round(sec));
+    return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
+  }
+  function renderIncidents(list) {
+    var ul = $("incidents"); ul.textContent = "";
+    list.slice().reverse().forEach(function (i) {
+      var li = document.createElement("li"), t = document.createElement("span"), a = document.createElement("span"), st = document.createElement("span");
+      li.className = i.state;
+      t.className = "t"; t.textContent = clock(i.lost_at);
+      a.textContent = (i.kind === "node_lost" ? "Machine lost: " : "Pod down: ") + i.target +
+        ", detected in " + dur(i.mttd_s) + (i.mttr_s != null ? ", healed in " + dur(i.mttr_s) : "");
+      st.className = "st"; st.textContent = i.state === "open" ? "OPEN" : "HEALED";
+      li.appendChild(t); li.appendChild(a); li.appendChild(st); ul.appendChild(li);
+    });
+    if (!list.length) {
+      var li = document.createElement("li"); li.className = "notice";
+      li.textContent = "No incidents this round.";
+      ul.appendChild(li);
+    }
   }
 
   function connect() {

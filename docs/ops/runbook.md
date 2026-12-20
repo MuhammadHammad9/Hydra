@@ -40,7 +40,7 @@ Do these in order. Stop at the first failure.
 | 3 | Your IP is current (it changes between networks) | read | `curl -4 ifconfig.me`, compare with `my_ip_cidr` |
 | 4 | Format and validate | read | `terraform -chdir=infra init` then `terraform -chdir=infra fmt -check` then `terraform -chdir=infra validate` |
 | 5 | Plan, saved | read (no change) | `terraform -chdir=infra plan -out tfplan` |
-| 6 | **A human reads the plan.** Expect 33 resources to add (27, plus 6 for the season Lambda of D-060; 24 with an existing profile); no wildcards in IAM; ports 22 and 6443 only from your `/32`; no NAT gateway | HUMAN | read the output |
+| 6 | **A human reads the plan.** Expect 41 resources to add (27, plus 6 for the season Lambda of D-060 and 8 for the dashboard and alerts of D-062; 31 with an existing profile); no wildcards in IAM; ports 22 and 6443 only from your `/32`; no NAT gateway | HUMAN | read the output |
 | 7 | Apply the saved plan | **HUMAN** | `terraform -chdir=infra apply tfplan` |
 | 8 | Wait 2 to 3 minutes for k3s to start on server and first worker | | |
 | 9 | Fix key file permissions (Windows; `file_permission = 0400` does nothing on NTFS) | **HUMAN** (local file change) | PowerShell, in `infra`: `icacls .\<KEY>.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"`. Linux or macOS: `chmod 600 <KEY>.pem` |
@@ -297,6 +297,47 @@ Adds 6 resources. Apply them on their own with `-target` so the run does not und
 
 `terraform destroy` removes the function, its role and its log group with the rest of the stack; check with `aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<PROJECT_NAME>-season --query "logGroups[].logGroupName"` (expect `[]`). A full `apply` later needs the `-var extra_admin_cidr=...` of D-059 and puts the ASG max back to 3.
 
+## 8C. Live dashboard, alerts and storage lifecycle (T-046, D-062)
+
+> Saved plan files (`*.tfplan`) and the state hold `alert_email` when it is set: they stay on the operator's laptop (`.gitignore` covers `*.tfplan`). The `asg-scaled-out` alarm also fires when a pre-warm runs 2 workers; that is expected.
+
+Adds a CloudWatch dashboard `<PROJECT_NAME>-live`, an SNS topic `<PROJECT_NAME>-alerts` (plus one email subscription if you pass `alert_email`), alarms (`-asg-scaled-out`, `-alb-unhealthy-hosts`, `-target-5xx`, and `-season-errors` when the season Lambda is on), versioning and a lifecycle on the results bucket, and optional pre-warm scheduled actions. Status [D]: planned read-only on 2026-12-20 (`Plan: 8 to add, 0 to change, 0 to destroy` for the targets below without the email), never applied.
+
+Do **not** target `aws_autoscaling_group.agents`: a read-only plan on 2026-12-20 showed it would also put the pinned max back from 1 to 3, roll a newer Ubuntu image into the launch template, and drop the second admin /32 (D-059). Turn on the group metrics with the AWS CLI instead (step 1); the next full apply writes the same setting from Terraform with no change.
+
+Resource addresses: `aws_cloudwatch_dashboard.live`, `aws_sns_topic.alerts`, `aws_sns_topic_subscription.email[0]` (only with `alert_email`), `aws_cloudwatch_metric_alarm.asg_scaled_out`, `aws_cloudwatch_metric_alarm.alb_unhealthy`, `aws_cloudwatch_metric_alarm.target_5xx`, `aws_cloudwatch_metric_alarm.season_errors[0]` (season on), `aws_s3_bucket_versioning.results`, `aws_s3_bucket_lifecycle_configuration.results`, `aws_autoscaling_schedule.prewarm_up[0]` and `aws_autoscaling_schedule.prewarm_down[0]` (only with `prewarm_at`).
+
+| # | Step | Who | Command |
+|---|---|---|---|
+| 1 | Turn on group metrics (free at 1-minute granularity) without touching the pin | **HUMAN** | `aws autoscaling enable-metrics-collection --auto-scaling-group-name "$ASG" --granularity 1Minute --metrics GroupMinSize GroupMaxSize GroupDesiredCapacity GroupInServiceInstances GroupPendingInstances GroupTerminatingInstances GroupTotalInstances` (PowerShell: same with `$ASG` unquoted) |
+| 2 | Plan only the new resources. Without an email expect `8 to add, 0 to change, 0 to destroy` (7 with the season Lambda off); with an email 9. Anything under "change" or "destroy" means stop | read | bash: see the block below |
+| 3 | Apply that plan | **HUMAN** | `terraform -chdir=infra apply obs.tfplan` |
+| 4 | Confirm the email: AWS sends "AWS Notification - Subscription Confirmation" to the address; click **Confirm subscription**. Check it took (expect a subscription ARN, not `PendingConfirmation`) | **HUMAN** (email), then read | `aws sns list-subscriptions-by-topic --topic-arn "$(terraform -chdir=infra output -raw alerts_topic_arn)" --query "Subscriptions[].SubscriptionArn"` |
+| 5 | Open the dashboard on the side screen (console sign-in needed; set the time range to 1 h and auto-refresh to 10 s) | read | `terraform -chdir=infra output -raw dashboard_url` |
+| 6 | Test an alarm without load. The state lasts until the next evaluation (about a minute); the email arrives within a minute | **HUMAN** (changes alarm state) | `aws cloudwatch set-alarm-state --alarm-name <PROJECT_NAME>-target-5xx --state-value ALARM --state-reason "runbook test"` |
+| 7 | List alarm states (all `OK` or `INSUFFICIENT_DATA` at rest; `-alb-unhealthy-hosts` is `ALARM` for a few minutes after an apply and while a new worker boots, R-18) | read | `aws cloudwatch describe-alarms --alarm-name-prefix <PROJECT_NAME>- --query "MetricAlarms[].[AlarmName,StateValue]"` |
+| 8 | Lifecycle and versioning took | read | `aws s3api get-bucket-versioning --bucket <BUCKET>` (expect `Enabled`) and `aws s3api get-bucket-lifecycle-configuration --bucket <BUCKET> --query "Rules[].ID"` |
+
+Step 2 (bash; PowerShell: same lines joined with spaces, backslashes removed). Add `-var "alert_email=<YOUR_EMAIL>"` and `-target=aws_sns_topic_subscription.email` to subscribe an address; type it on the command line, never into a tracked file:
+
+```
+terraform -chdir=infra plan -out=obs.tfplan \
+  -target=aws_cloudwatch_dashboard.live \
+  -target=aws_sns_topic.alerts \
+  -target=aws_cloudwatch_metric_alarm.asg_scaled_out \
+  -target=aws_cloudwatch_metric_alarm.alb_unhealthy \
+  -target=aws_cloudwatch_metric_alarm.target_5xx \
+  -target=aws_cloudwatch_metric_alarm.season_errors \
+  -target=aws_s3_bucket_versioning.results \
+  -target=aws_s3_bucket_lifecycle_configuration.results
+```
+
+During the finale (section 6) watch `-asg-scaled-out` go to `ALARM`: that is the second loop firing, timed by CloudWatch for E-09 and E-10. After the finale the OK email arrives once the group is pinned back to 1.
+
+Flash-sale pre-warm (optional). Real shops add servers before a known spike (a ticket drop) instead of waiting for the CPU policy. With `-var "prewarm_at=2026-12-21T09:00:00Z" -var prewarm_workers=2` (a UTC time in the future), add `-target=aws_autoscaling_schedule.prewarm_up -target=aws_autoscaling_schedule.prewarm_down` to a plan: at that time the group runs 2 workers (min = desired = 2, max 3), and 30 minutes later goes back to min 1, desired 1, max 1. These targets reference the group, so this plan **does** show the group's max going back to 3 and the launch template change; use it only on the finale day, when section 6 raises the max anyway, and pass the `-var extra_admin_cidr=...` of D-059. AWS may start a scheduled action up to 2 minutes late. Remove the actions with a later plan without `prewarm_at`, or `aws autoscaling delete-scheduled-action --auto-scaling-group-name "$ASG" --scheduled-action-name <PROJECT_NAME>-prewarm-up` (and `-prewarm-down`) (**HUMAN**).
+
+Storage lifecycle: round files under `results/` move to STANDARD_IA after 30 days and are deleted after 90; S3 does not move objects under 128 KB by default, so typical round files stay in STANDARD until they expire. Old versions are deleted after 30 days, unfinished uploads after 7. `season/season.json` is kept; only its old versions are cleaned. `force_destroy` still lets `terraform destroy` delete every version. Download results you want to keep (section 9 step 1) before they expire.
+
 ## 9. End of session: destroy and empty lists
 
 | # | Step | Who | Command |
@@ -308,6 +349,7 @@ Adds 6 resources. Apply them on their own with `-target` so the run does not und
 | 5 | Empty-list check, instances (expect `[]`) | read | `aws ec2 describe-instances --filters "Name=tag:Project,Values=<PROJECT_NAME>" "Name=instance-state-name,Values=pending,running,stopping,shutting-down" --query "Reservations[].Instances[].InstanceId"` |
 | 5b | Empty-list check, Auto Scaling groups (expect `[]`) | read | `aws autoscaling describe-auto-scaling-groups --query "AutoScalingGroups[].AutoScalingGroupName"` |
 | 6 | Empty-list check, load balancers (expect `[]`) | read | `aws elbv2 describe-load-balancers --query "LoadBalancers[].LoadBalancerName"` |
+| 6b | Empty-list check, alarms, dashboard and alert topic of D-062 (expect `[]` three times) | read | `aws cloudwatch describe-alarms --alarm-name-prefix <PROJECT_NAME>- --query "MetricAlarms[].AlarmName"`; `aws cloudwatch list-dashboards --dashboard-name-prefix <PROJECT_NAME>- --query "DashboardEntries[].DashboardName"`; `aws sns list-topics --query "Topics[?contains(TopicArn, '<PROJECT_NAME>-alerts')].TopicArn"` |
 | 7 | Delete the local kubeconfig (and unset the variable) | **HUMAN** | bash `rm infra/kubeconfig.yaml; unset KUBECONFIG`; PowerShell `Remove-Item infra\kubeconfig.yaml; Remove-Item Env:KUBECONFIG` |
 | 8 | Cost check: Billing lags by hours, so look again the next day (E-21). Planning rates [M] for `t3.small` in `us-east-1` (D-050, D-053): about $0.10 per hour with 1 worker, about $0.16 per hour at 3 workers; a forgotten week about $17 | read | Console, Billing and the budget alarm |
 | 9 | Rotate or delete any key that was ever shown on screen | **HUMAN** | |

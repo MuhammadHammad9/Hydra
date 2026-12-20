@@ -36,7 +36,7 @@ def test_snapshot_has_every_contract_field(mod, make_board):
         "breach_seconds", "threshold", "p95", "rps", "players", "humans", "heavy_now", "cost",
         "cost_rate", "hpa", "nodes", "pods", "dots", "leaders", "spark", "peak_pods", "k8s",
         "k8s_error", "redis_error", "feed", "joined", "locked", "announce", "awards", "totals",
-        "tally",
+        "tally", "incidents",
     }  # fmt: skip
     assert set(snap) == expected
     assert snap["phase"] == "lobby" and snap["time_left"] is None and snap["p95"] is None
@@ -576,6 +576,7 @@ def test_tc_b_13_save_results_schema_and_key(mod, make_board):
         "schema_version", "round", "winner", "started_at", "ended_at", "duration_s",
         "peak_ready_pods", "peak_requests_per_second", "players", "humans", "bots",
         "max_breach_seconds", "leaderboard", "p95_ms_over_time", "settings",
+        "incidents", "scaling_timeline",
     }  # fmt: skip
     assert (doc["schema_version"], doc["round"], doc["winner"]) == (1, 1, "cloud")
     assert (doc["players"], doc["humans"], doc["bots"]) == (2, 1, 1)
