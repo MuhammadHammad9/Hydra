@@ -9,12 +9,15 @@ feed, awards and session tally make a round feel like a match (D-058).
 
 import asyncio
 import hmac
+import http.client
 import io
 import json
 import logging
 import os
 import pathlib
+import secrets
 import time
+import urllib.request
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -44,7 +47,12 @@ logger = logging.getLogger("storm.board")
 WINDOW_S = 10.0
 SNAPSHOT_S = 0.25
 CLUSTER_POLL_S = 2.0
-PLAYER_REFRESH_S = 1.0
+PLAYER_REFRESH_S = 0.5
+CREW_PUSH_S = 0.5
+CREW_MAX = 250  # of MAX_PLAYERS 300: 50 places stay free for people (D-065)
+PLAYERS_MAX = 300  # MAX_PLAYERS of the API (D-038)
+CREW_RATES = {"calm": 4, "normal": 8, "hard": 10}  # taps per second per bot
+CREW_PALETTE = ("#ff4d4d", "#4dabff", "#ffd24d", "#4dff88", "#c44dff", "#ff944d")
 KEEPALIVE_S = 15.0
 QUEUE_SIZE = 4
 PENDING_DOTS_MAX = 400
@@ -72,8 +80,8 @@ class Settings:
     redis_url: str = "redis://redis:6379/0"
     k8s_mode: bool = True
     namespace: str = "storm"
-    round_seconds: int = 150
-    grace_seconds: int = 45
+    round_seconds: int = 75  # 15 s warm-up and 60 s battle (D-066)
+    grace_seconds: int = 15
     breach_seconds: int = 20
     threshold_ms: int = 500
     host_key: str = ""
@@ -88,6 +96,7 @@ class Settings:
     heavy_mult: int = 5
     power_seconds: int = 10
     instance_type: str = "t3.small"  # D-050
+    bots_url: str = ""  # the bot crew pod (D-065); empty turns the admin's bots off
 
 
 def _int(env, name, default, minimum=1):
@@ -155,6 +164,7 @@ def load_settings(env=None) -> Settings:
         heavy_mult=_int(env, "HEAVY_MULT", d.heavy_mult),
         power_seconds=_int(env, "POWER_SECONDS", d.power_seconds),
         instance_type=env.get("INSTANCE_TYPE") or d.instance_type,
+        bots_url=(env.get("BOTS_URL") or "").rstrip("/"),
     )
 
 
@@ -202,6 +212,9 @@ class Board:
         self.feed_seq = 0
         self._feed_at = {}
         self.joined = deque(maxlen=JOINED_LEN)
+        self.crew = []  # ids of the admin's bots (D-065)
+        self.crew_level, self.crew_power, self._crew_loaded = "normal", True, False
+        self.crew_online, self.crew_report = False, {}
         self._known_ids = None  # player ids at the last refresh; None until the first one
         # per-round statistics from the event stream: id -> [taps, points, heavy points,
         # slowest reply in ms, taps while the breach counter ran]
@@ -306,6 +319,8 @@ class Board:
         self._note_joins(players)
         self.players = players
         self.player_count = len(self.players)
+        self.crew = [pid for pid, rec in players.items() if rec.get("crew")]
+        await self._load_crew()
         # A score with no player record is not ranked: after Reset players or a kick an API pod
         # may still score a deleted player for a short while.
         top = await self.r.zrevrange("storm:score", 0, RANK_SCAN - 1, withscores=True)
@@ -661,6 +676,7 @@ class Board:
         async with self.lock:
             await self.r.delete("storm:players", "storm:score", "storm:history")
             self.players, self.player_count, self.leaders = {}, 0, []
+            self.crew = []
             self.ranks, self.rank_list = {}, []
             self.joined.clear()
             self._known_ids = set()
@@ -721,6 +737,75 @@ class Board:
         rows.sort(key=lambda r: (-r["score"], r["name"].lower()))
         humans = sum(1 for r in rows if not r["bot"])
         return {"players": rows, "count": len(rows), "humans": humans, "locked": self.locked}
+
+    async def set_bots(self, count: int, level: str, power: bool):
+        """Make the admin's crew exactly `count` labeled bots (D-023, D-065)."""
+        async with self.lock:
+            crew = {}
+            raw = await self.r.hgetall("storm:players")
+            for pid, value in raw.items():
+                try:
+                    rec = json.loads(value)
+                except ValueError:
+                    continue
+                if rec.get("crew"):
+                    crew[pid] = rec
+            count = min(count, max(0, PLAYERS_MAX - (len(raw) - len(crew))))  # people come first
+            names = {rec["name"] for rec in crew.values()}
+            pipe = self.r.pipeline(transaction=True)
+            number = 0
+            while len(crew) < count:
+                number += 1
+                name = f"BOT-crew-{number:03d}"
+                if name in names:
+                    continue
+                pid = secrets.token_hex(5)
+                color = CREW_PALETTE[number % len(CREW_PALETTE)]
+                crew[pid] = {"name": name, "color": color, "bot": True, "crew": True}
+                pipe.hset("storm:players", pid, json.dumps(crew[pid]))
+            for pid in sorted(crew, key=lambda p: crew[p]["name"])[count:]:
+                pipe.hdel("storm:players", pid)
+                pipe.zrem("storm:score", pid)
+                pipe.delete(f"storm:heavy:{pid}")
+            pipe.set("storm:crew", json.dumps({"level": level, "power": power}))
+            await pipe.execute()
+            self.crew_level, self.crew_power, self._crew_loaded = level, power, True
+        await self.refresh_players()
+        return self.bots_status()
+
+    async def _load_crew(self):
+        """The admin's last choice of speed and power-ups, once after a board start."""
+        if self._crew_loaded:
+            return
+        try:
+            saved = json.loads(await self.r.get("storm:crew") or "{}")
+        except ValueError:
+            saved = {}
+        if saved.get("level") in CREW_RATES:
+            self.crew_level, self.crew_power = saved["level"], saved.get("power") is True
+        self._crew_loaded = True
+
+    def bots_status(self):
+        return {
+            "enabled": bool(self.s.bots_url),
+            "online": self.crew_online,
+            "count": len(self.crew),
+            "max": CREW_MAX,
+            "level": self.crew_level,
+            "power": self.crew_power,
+            "sent": self.crew_report.get("sent", 0),
+            "failed": self.crew_report.get("failed", 0),
+        }
+
+    def bots_plan(self, now):
+        return {
+            "bots": self.crew,
+            "rate": CREW_RATES[self.crew_level],
+            "power": self.crew_power,
+            "phase": self.game.phase(now),
+            "round": self.game.round,
+            "battle_s": self.s.round_seconds - self.s.grace_seconds,
+        }
 
     def set_announcement(self, text: str, now: float):
         text = clean_announcement(text)
@@ -859,6 +944,30 @@ async def refresh_loop(b: Board):
         await asyncio.sleep(PLAYER_REFRESH_S)
 
 
+def post_plan(url: str, plan: dict) -> dict:
+    request = urllib.request.Request(
+        f"{url}/plan",
+        data=json.dumps(plan, separators=(",", ":")).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=2) as resp:
+        return json.loads(resp.read())
+
+
+async def crew_loop(b: Board):
+    """Send the crew plan to the bot pod; the bots stop by themselves if this stops (D-065)."""
+    while b.s.bots_url:
+        try:
+            plan = b.bots_plan(time.time())
+            b.crew_report = await asyncio.to_thread(post_plan, b.s.bots_url, plan)
+            b.crew_online = True
+            b.log_error("bot crew", None)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            b.crew_online = False
+            b.log_error("bot crew", type(exc).__name__)
+        await asyncio.sleep(CREW_PUSH_S)
+
+
 async def snapshot_loop(b: Board):
     while True:
         try:
@@ -975,7 +1084,7 @@ def create_app(board: Board | None = None) -> FastAPI:
         )
         tasks = [
             asyncio.create_task(fn(b))
-            for fn in (consume_events, poll_cluster, refresh_loop, snapshot_loop)
+            for fn in (consume_events, poll_cluster, refresh_loop, snapshot_loop, crew_loop)
         ]
         yield
         for t in tasks:
@@ -1252,6 +1361,27 @@ def create_app(board: Board | None = None) -> FastAPI:
         result = b().set_announcement(text, time.time())
         done()
         return result
+
+    @app.post("/host/bots")
+    async def host_bots(request: Request):
+        """Set the crew: {"count": 20, "level": "normal", "power": true} (D-065)."""
+        how = require_admin(request, write=True)
+        data = await small_json(request)
+        count, level, power = data.get("count"), data.get("level"), data.get("power")
+        if type(count) is not int or not 0 <= count <= CREW_MAX:
+            raise HTTPException(400, f"Choose 0 to {CREW_MAX} bots")
+        if not isinstance(level, str) or level not in CREW_RATES or not isinstance(power, bool):
+            raise HTTPException(400, "Send a level (calm, normal, hard) and power true or false")
+        if not b().s.bots_url:
+            raise HTTPException(503, "Bots are not set up on this server")
+        result = await b().set_bots(count, level, power)
+        b().audit_log(f"bots {count} {level} ({how})", client_address(request))
+        return result
+
+    @app.get("/host/bots")
+    async def host_bots_status(request: Request):
+        require_admin(request, write=False)
+        return b().bots_status()
 
     @app.get("/host/players")
     async def host_players(request: Request):

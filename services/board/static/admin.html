@@ -70,6 +70,14 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
 @media (max-width:480px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tile{background:var(--panel-2);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .tile b{font:700 24px/1 var(--mono);font-variant-numeric:tabular-nums}
+.bots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
+.bots .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bots input,.bots select{width:100%;height:52px;border:1px solid var(--line);border-bottom:2px solid var(--text);border-radius:0;
+background:var(--panel-2);color:var(--text);font:600 18px var(--mono);padding:0 14px}
+.bots select:focus{border-bottom-color:var(--acc);outline:0}
+.bots select:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;margin:8px 0;font:600 14px var(--mono);cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--acc)}
 .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .qr{display:flex;gap:14px;align-items:center}
 .qr img{width:112px;height:112px;background:#fff;padding:6px;flex:none}
@@ -138,6 +146,21 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
           <button id="bPlayers" class="btn danger" type="button">Reset players</button>
         </div>
         <p class="notice">Start works from the lobby or after a round. Reset players removes everyone and the session score.</p>
+      </section>
+      <section class="panel" aria-labelledby="hBots">
+        <div class="row spread"><h2 id="hBots">Bots</h2><span id="botChip" class="chip">0 BOTS</span></div>
+        <form id="botForm" autocomplete="off">
+          <div class="bots">
+            <div class="field"><label class="label" for="botCount">How many bots</label><input id="botCount" type="number" min="0" max="250" step="1" value="10" inputmode="numeric" required></div>
+            <div class="field"><label class="label" for="botLevel">Speed</label><select id="botLevel"><option value="calm">Calm (4/s)</option><option value="normal" selected>Normal (8/s)</option><option value="hard">Hard (10/s)</option></select></div>
+          </div>
+          <label class="check"><input id="botPower" type="checkbox" checked>Each bot uses one power-up</label>
+          <div class="actions">
+            <button id="botSet" class="btn" type="submit">Set bots</button>
+            <button id="botClear" class="btn danger" type="button">Remove bots</button>
+          </div>
+        </form>
+        <p id="botText" class="notice">Bots play whenever a round runs. They stay until you remove them.</p>
       </section>
       <section class="panel" aria-labelledby="hJoin">
         <div class="row spread"><h2 id="hJoin">Joining</h2><span id="lockChip" class="chip open">OPEN</span></div>
@@ -289,6 +312,30 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
     b.addEventListener("click", function () { act(null, "POST", "/host/announce", { text: b.textContent }, function () { return "Announcement sent"; }); });
   });
   $("msgClear").onclick = function () { act(null, "POST", "/host/announce", { text: "" }, function () { return "Announcement cleared"; }); };
+  // ---- bots (D-065) -------------------------------------------------------------------------
+  var botsLoaded = false;
+  function setBots(btn, count) {
+    act(btn, "POST", "/host/bots", { count: count, level: $("botLevel").value, power: $("botPower").checked }, function (j) {
+      renderBots(j);
+      return j.count ? j.count + (j.count === 1 ? " bot" : " bots") + " ready" : "Bots removed";
+    }).then(function () { btn.disabled = false; });
+  }
+  $("botForm").addEventListener("submit", function (ev) { ev.preventDefault(); setBots($("botSet"), Number($("botCount").value)); });
+  $("botClear").onclick = function () { setBots(this, 0); };
+  function renderBots(j) {
+    if (!botsLoaded) { // show the saved choice once; after that the fields belong to the admin
+      botsLoaded = true;
+      if (j.count) $("botCount").value = j.count;
+      $("botCount").max = j.max; $("botLevel").value = j.level; $("botPower").checked = j.power;
+    }
+    var chip = $("botChip"), bad = !j.enabled || !j.online;
+    text(chip, bad ? "OFFLINE" : j.count + (j.count === 1 ? " BOT" : " BOTS"));
+    chip.className = "chip" + (bad ? " closed" : "");
+    text($("botText"), !j.enabled ? "Bots are not set up on this server."
+      : !j.online ? "The bot service is not answering. It restarts by itself; try again in a minute."
+      : "Bots play whenever a round runs. They stay until you remove them. Up to " + j.max + ", so people can still join.");
+  }
+
   $("logout").onclick = function () {
     call("POST", "/admin/logout").then(function () { showLogin(""); toast("Logged out"); })
       .catch(function (e) { if (e.message !== "login") toast(e.message, true); });
@@ -361,6 +408,7 @@ display:inline-flex;align-items:center;justify-content:center;transition:transfo
         li.appendChild(t); li.appendChild(a); li.appendChild(w); ul.appendChild(li);
       });
     }).catch(function () {});
+    call("GET", "/host/bots").then(renderBots).catch(function () {});
     call("GET", "/host/incidents").then(function (j) { renderIncidents(j.incidents || []); }).catch(function () {});
   }
 

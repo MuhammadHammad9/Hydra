@@ -23,7 +23,7 @@
 #   Open http://localhost:8080/board (projector) and http://localhost:8080/play (phone).
 #   Host key for the host bar: devkey (a local test value only, never used on AWS).
 #   A phone on the same Wi-Fi: set PUBLIC_URL=http://<laptop-ip>:8080/play before "up".
-#   Short rounds by default (60 s round, 10 s warm-up, 10 s breach); override with the
+#   Short rounds by default (15 s warm-up, 60 s battle, 10 s breach); override with the
 #   environment variables ROUND_SECONDS, GRACE_SECONDS, BREACH_SECONDS, THRESHOLD_MS.
 
 services:
@@ -81,14 +81,15 @@ services:
       # Local only: the admin password is "tapstorm-local-only" (D-056). Never reuse this
       # hash on AWS; the cluster takes its own from the Secret (k8s/secrets.md). $$ is a $.
       ADMIN_PASSWORD_HASH: "pbkdf2_sha256$$600000$$mmfFW1SsuQ9838OC7BZKxw$$B8HgIMCr6ON3pkv4Nr23fF2UFeKXuZwy10nPAxXH-9E"
-      ROUND_SECONDS: ${ROUND_SECONDS:-60}
-      GRACE_SECONDS: ${GRACE_SECONDS:-10}
+      ROUND_SECONDS: ${ROUND_SECONDS:-75}
+      GRACE_SECONDS: ${GRACE_SECONDS:-15}
       BREACH_SECONDS: ${BREACH_SECONDS:-10}
       THRESHOLD_MS: ${THRESHOLD_MS:-500}
       WORK_MS: ${WORK_MS:-50}
       HEAVY_MULT: ${HEAVY_MULT:-5}
       GAME_TITLE: ${GAME_TITLE:-Tap Storm}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      BOTS_URL: http://bots:8000
     depends_on:
       redis:
         condition: service_healthy
@@ -101,6 +102,13 @@ services:
       interval: 5s
       timeout: 4s
       retries: 10
+
+  # The admin's bots (D-065): the board image with another command; taps go through nginx.
+  bots:
+    build: services/board
+    command: ["uvicorn", "bot_crew:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      BOT_TARGET: http://nginx
 
   # Plays the Ingress: /api/ to the API replicas, everything else (and /events) to the board.
   nginx:

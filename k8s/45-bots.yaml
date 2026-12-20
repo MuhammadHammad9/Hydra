@@ -1,0 +1,83 @@
+# The admin's bot crew (D-065): labeled bots, driven by the board, tapping through the ingress.
+# It holds no secret, no Redis access and no Kubernetes token. Same image as the board.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storm-bots
+  namespace: storm
+  labels: { app: storm-bots }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # two drivers would double the load for a moment
+  selector:
+    matchLabels: { app: storm-bots }
+  template:
+    metadata:
+      labels: { app: storm-bots }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: bots
+          image: YOUR_DOCKERHUB_USER/storm-board:1.0   # <-- the board image
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "bot_crew:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: BOT_TARGET   # k3s's own Traefik: balances every tap over all API pods
+              value: http://traefik.kube-system.svc.cluster.local
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storm-bots
+  namespace: storm
+spec:
+  selector: { app: storm-bots }
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+# Only the board may give the bots a plan; there is no ingress route to them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bots-allow-board-only
+  namespace: storm
+spec:
+  podSelector:
+    matchLabels: { app: storm-bots }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: storm-board }
+      ports:
+        - port: 8000
+          protocol: TCP

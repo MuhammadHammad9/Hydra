@@ -230,20 +230,21 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
 "use strict";
 (function () {
   var KEY = "tapstorm.player", NAME_KEY = "tapstorm.name", SCORE_KEY = "tapstorm.score";
-  var FIRE_EVERY_MS = 100, MAX_IN_FLIGHT = 3, POLL_MS = 2000, OFFLINE_AFTER_MS = 10000;
+  var FIRE_EVERY_MS = 100, MAX_IN_FLIGHT = 5, POLL_MS = 2000, POLL_FAST_MS = 1000, FAST_PLAYERS = 60, OFFLINE_AFTER_MS = 10000;
   var breachSecs = 20; // replaced by /info (BREACH_SECONDS)
   var HEAVY_MULT = 5, POWER_SECS = 10; // D-021, D-022 defaults; /info sends the live values
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var player = null, lite = null, round = null, powerUsedRound = null;
-  var powerUntil = 0, score = 0;
+  var powerUntil = 0, powerAsked = false, score = 0;
+  var pending = 0; // points of taps already sent whose answer is not back yet (D-065)
   var inFlight = 0, lastRtt = null, holding = false, fireTimer = null;
   var failSince = 0, failCount = 0, offline = false;
   var wakeLock = null, overSince = 0;
   var timeLeftAt = 0, timeLeftVal = null, emptyPolls = 0, joinedAt = Date.now();
   // game layer (D-058): the server's view of this player, and the moments already celebrated
-  var roundSecs = 150, graceSecs = 45, warmEndAt = null, counted = {}, goRound = null;
+  var roundSecs = 75, graceSecs = 15, warmEndAt = null, counted = {}, goRound = null;
   var you = null, lastRank = null, breachMark = 0, milestone = 0, lastMsg = null;
   var MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
@@ -342,15 +343,18 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
   function renderPower() {
     var b = $("power"), left = Math.ceil((powerUntil - Date.now()) / 1000);
     if (left > 0) { b.disabled = true; b.textContent = "POWER-UP ACTIVE " + left + " s"; }
+    else if (powerAsked) { b.disabled = true; b.textContent = "POWER-UP STARTING"; }
     else if (powerUsedRound !== null && powerUsedRound === round) { b.disabled = true; b.textContent = "POWER-UP USED"; }
     else { b.disabled = !active() || offline; b.textContent = "POWER-UP x" + HEAVY_MULT + " (1 left)"; }
   }
 
   var shownScore = -1;
   function setScore() {
-    if (score === shownScore) return;
-    shownScore = score;
-    var b = $("score"); b.textContent = score.toLocaleString();
+    // a tap counts when it leaves the phone, not a network round trip later; a refused one is taken back
+    var now = score + pending;
+    if (now === shownScore) return;
+    shownScore = now;
+    var b = $("score"); b.textContent = now.toLocaleString();
     $("scoreSub").textContent = Date.now() < powerUntil ? "x" + HEAVY_MULT + " per tap" : "";
     if (!reduced) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
   }
@@ -514,7 +518,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
   }
 
   // ---- polling /lite ------------------------------------------------------------------------------
-  var pollTimer = null;
+  var polling = false;
   function poll() {
     // Firing is disabled while offline, so send one trial tap per poll. /api/health would not do:
     // it answers 200 while Redis is down and every tap fails.
@@ -531,7 +535,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
         milestone = 0; breachMark = 0; lastRank = null;
       }
       // the server's score catches up a reload or taps answered after a dropped response
-      if (you && j.phase !== "over" && you.score > score) { score = you.score; saveScore(); }
+      if (you && j.phase !== "over" && you.score > score + pending) { score = you.score; saveScore(); }
       while (milestone < MILESTONES.length && score >= MILESTONES[milestone] && !active()) milestone++;
       if (j.phase === "over" && !wasOver) { overSince = Date.now(); releaseWake(); }
       moments(j, prev);
@@ -542,7 +546,11 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
       if (player && !apiDown && emptyPolls % 16 === 2) probeApi();
       timeLeftVal = j.time_left; timeLeftAt = Date.now();
       render();
-    }).catch(function () { netFail(); });
+    }).catch(function () { netFail(); }).then(function () {
+      // small games poll every second, so a phone sees the start sooner; above that D-042 holds
+      var n = lite ? lite.players : 0;
+      setTimeout(poll, n > 0 && n <= FAST_PLAYERS ? POLL_FAST_MS : POLL_MS);
+    });
   }
   function probeApi() {
     var id = player.id;
@@ -557,8 +565,8 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
       .catch(function () {});
   }
   function start() {
-    if (pollTimer) return;
-    poll(); pollTimer = setInterval(poll, POLL_MS);
+    if (polling) return;
+    polling = true; poll();
   }
   setInterval(function () { if (player && active()) { renderTimer(); renderPower(); } }, 250);
 
@@ -566,6 +574,9 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
   function fireOnce() {
     if (!player || !active() || offline || inFlight >= MAX_IN_FLIGHT) return;
     inFlight++;
+    var worth = Date.now() < powerUntil ? HEAVY_MULT : 1, settled = false;
+    function settle() { if (!settled) { settled = true; pending -= worth; } }
+    pending += worth; setScore();
     var t0 = performance.now();
     var headers = { "X-Player": player.id };
     if (lastRtt !== null) headers["X-Last-Rtt"] = String(Math.round(lastRtt));
@@ -575,13 +586,13 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
         apiOk();
         if (r.status === 200) {
           lastRtt = performance.now() - t0;
-          return r.json().then(function (j) { addTap(j.heavy); });
+          return r.json().then(function (j) { settle(); addTap(j.heavy); });
         }
         if (r.status === 403) kicked();
         // 429: ignore, the server limit simply holds
       })
       .catch(function () { apiFail(); })
-      .then(function () { inFlight--; });
+      .then(function () { inFlight--; settle(); setScore(); });
   }
   function startFiring() {
     if (holding || !active() || offline) return;
@@ -623,8 +634,10 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
   $("power").addEventListener("click", function () {
     if (!player || !active() || powerUsedRound === round) return;
     powerUsedRound = round; // one try per round id: a second call is never attempted
+    powerAsked = true;
     fetch("/api/power", { method: "POST", headers: { "X-Player": player.id }, keepalive: false })
       .then(function (r) {
+        powerAsked = false;
         if (r.status >= 500) { apiFail(); powerUsedRound = null; renderPower(); return; }
         apiOk();
         if (r.status === 200) return r.json().then(function (j) { powerUntil = Date.now() + (j.heavy_for_seconds || POWER_SECS) * 1000; renderPower(); renderPlay(); });
@@ -632,7 +645,7 @@ padding:10px 12px;text-align:center;animation:drop .3s var(--ease)}
         else if (r.status !== 409) powerUsedRound = null; // 429 or 4xx: nothing was activated, allow a retry
         renderPower();
       })
-      .catch(function () { apiFail(); powerUsedRound = null; renderPower(); });
+      .catch(function () { powerAsked = false; apiFail(); powerUsedRound = null; renderPower(); });
     renderPower();
   });
 

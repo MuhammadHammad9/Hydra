@@ -31,11 +31,11 @@ def test_tc_b_02_phase_transitions(mod):
     assert game.phase(clock.now) == "lobby" and game.time_left(clock.now) is None
     game.start_round(clock.now, 1)
     assert (game.phase(clock.now), game.round) == ("warmup", 1)
-    run_ticks(game, clock, 44.5, None)
+    run_ticks(game, clock, 14.5, None)
     assert game.phase(clock.now) == "warmup"
     run_ticks(game, clock, 0.5, None)
-    assert game.phase(clock.now) == "battle"  # exactly 45 s
-    run_ticks(game, clock, 105, None)
+    assert game.phase(clock.now) == "battle"  # exactly 15 s
+    run_ticks(game, clock, 60, None)
     assert (game.phase(clock.now), game.winner) == ("over", "cloud")
     assert game.time_left(clock.now) == 0.0
 
@@ -66,7 +66,7 @@ def test_tc_b_03_breach_resets(mod):
 def test_tc_b_03_breach_does_not_count_in_warmup(mod):
     game, clock = _game(mod)
     game.start_round(clock.now, 1)
-    run_ticks(game, clock, 44.75, 900)  # all of warmup at 900 ms
+    run_ticks(game, clock, 14.75, 900)  # all of warmup at 900 ms
     assert game.breach_since is None and game.winner is None
     run_ticks(game, clock, 0.5, 900)  # first ticks of battle start the counter from zero
     assert game.breach_since is not None and game.breach_seconds(clock.now) < 1
@@ -84,8 +84,8 @@ def test_tc_b_04_players_win(mod):
 def test_tc_b_05_cloud_wins_without_breach(mod):
     game, clock = _game(mod)
     game.start_round(clock.now, 1)
-    run_ticks(game, clock, 200, 300)
-    assert game.winner == "cloud" and clock.now - game.start == pytest.approx(150, abs=0.01)
+    run_ticks(game, clock, 100, 300)
+    assert game.winner == "cloud" and clock.now - game.start == pytest.approx(75, abs=0.01)
 
 
 def test_tc_b_05_players_win_when_both_end_on_one_tick(mod):
@@ -118,8 +118,8 @@ def test_fr_g_11_peaks_and_history(mod):
 def test_fr_g_12_settings_from_environment(mod):
     s = mod.load_settings(BASE)
     assert (s.round_seconds, s.grace_seconds, s.breach_seconds, s.threshold_ms) == (
-        150,
-        45,
+        75,
+        15,
         20,
         500,
     )

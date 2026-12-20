@@ -7,7 +7,7 @@ COPY requirements.txt .
 # --no-compile keeps .pyc files out to make the image smaller (T-038); one replica, so the
 # slightly slower start does not affect scaling.
 RUN pip install --no-cache-dir --no-compile -r requirements.txt && python -m pip uninstall -y pip setuptools wheel
-COPY app.py admin_auth.py board_rules.py board_cluster.py board_incidents.py ./
+COPY app.py admin_auth.py board_rules.py board_cluster.py board_incidents.py bot_crew.py ./
 COPY static ./static
 USER 10001
 EXPOSE 8000

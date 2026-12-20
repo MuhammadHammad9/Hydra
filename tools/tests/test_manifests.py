@@ -88,7 +88,8 @@ def test_tc_k_04_api_downward_api_env():
 
 
 @pytest.mark.parametrize(
-    ("name", "path"), [("storm-api", "/api/health"), ("storm-board", "/healthz")]
+    ("name", "path"),
+    [("storm-api", "/api/health"), ("storm-board", "/healthz"), ("storm-bots", "/healthz")],
 )
 def test_d036_probe_numbers(name, path):
     c = container(find("Deployment", name))
@@ -99,7 +100,7 @@ def test_d036_probe_numbers(name, path):
     assert (lv["timeoutSeconds"], lv["failureThreshold"]) == (5, 6)
 
 
-@pytest.mark.parametrize("name", ["storm-api", "storm-board", "redis"])
+@pytest.mark.parametrize("name", ["storm-api", "storm-board", "storm-bots", "redis"])
 def test_d024_container_security_context(name):
     deploy = find("Deployment", name)
     c = container(deploy)
@@ -190,6 +191,18 @@ def test_d_056_board_secrets_come_from_the_secret_never_a_literal():
         assert "value" not in env[name], name
         ref = env[name]["valueFrom"]["secretKeyRef"]
         assert (ref["name"], ref["key"]) == ("storm-secrets", key)
+
+
+def test_d_065_bots_are_isolated_and_only_the_board_reaches_them():
+    deploy = find("Deployment", "storm-bots")
+    spec = deploy["spec"]["template"]["spec"]
+    assert deploy["spec"]["replicas"] == 1 and spec["automountServiceAccountToken"] is False
+    assert all("valueFrom" not in e for e in container(deploy)["env"])  # no secret
+    (rule,) = find("NetworkPolicy", "bots-allow-board-only")["spec"]["ingress"]
+    assert rule["from"] == [{"podSelector": {"matchLabels": {"app": "storm-board"}}}]
+    assert env_of(container(find("Deployment", "storm-board")))["BOTS_URL"]["value"] == (
+        "http://storm-bots"
+    )
 
 
 def test_d035_d012_hpa():

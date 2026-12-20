@@ -104,10 +104,12 @@ spec:
               value: "10"
             - name: INSTANCE_TYPE               # must equal instance_type in Terraform (D-050); written to the saved result
               value: "t3.small"
+            - name: BOTS_URL                    # the admin's bots run in their own pod (D-065)
+              value: http://storm-bots
             - name: ROUND_SECONDS
-              value: "150"
+              value: "75"                       # 15 s warm-up + 60 s battle (D-066)
             - name: GRACE_SECONDS
-              value: "45"
+              value: "15"
             - name: BREACH_SECONDS
               value: "20"
             - name: THRESHOLD_MS

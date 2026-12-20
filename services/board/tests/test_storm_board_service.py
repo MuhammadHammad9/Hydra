@@ -251,8 +251,8 @@ def test_tc_b_11_info_join_url(mod, make_board):
     with client_for(mod, make_board()) as c:
         body = c.get("/info", headers={"host": "alb-1.example.com"}).json()
     assert body == {"join_url": "http://alb-1.example.com/play", "title": "Tap Storm",
-                    "threshold": 500, "breach_seconds": 20, "round_seconds": 150,
-                    "grace_seconds": 45, "heavy_mult": 5, "power_seconds": 10}  # fmt: skip
+                    "threshold": 500, "breach_seconds": 20, "round_seconds": 75,
+                    "grace_seconds": 15, "heavy_mult": 5, "power_seconds": 10}  # fmt: skip
     with client_for(mod, make_board(PUBLIC_URL="http://x.test/play", GAME_TITLE="Hydra")) as c:
         body = c.get("/info", headers={"host": "ignored"}).json()
     assert (body["join_url"], body["title"]) == ("http://x.test/play", "Hydra")
@@ -398,7 +398,7 @@ def test_tc_b_07_host_actions(mod, make_board):
         )
         run_in(b.r.zincrby, "storm:score", 5, "p1")
         started = c.post("/host/start", headers=HOST).json()
-        assert started == {"round": 1, "seconds": 150}
+        assert started == {"round": 1, "seconds": 75}
         assert run_in(b.r.exists, "storm:score") == 0  # scores cleared
         assert c.get("/lite").json()["phase"] in ("lobby", "warmup")  # next snapshot tick may lag
         again = c.post("/host/start", headers=HOST)  # 4.2: no Start while a round runs (D-054)
@@ -425,7 +425,7 @@ def test_tc_b_07_two_near_simultaneous_starts_are_consistent(mod, make_board):
     results = run(scenario())
     started = [r for r in results if isinstance(r, dict)]
     refused = [r for r in results if isinstance(r, mod.HTTPException)]
-    assert started == [{"round": 1, "seconds": 150}] and [r.status_code for r in refused] == [409]
+    assert started == [{"round": 1, "seconds": 75}] and [r.status_code for r in refused] == [409]
     assert b.game.round == 1 and run(b.r.get("storm:round_id")) == "1"
 
 
@@ -659,7 +659,7 @@ def test_fr_s_07_phone_page_never_uses_innerhtml():
 def test_phone_page_contract_constants():
     html = _page("play.html")
     assert (
-        "POLL_MS = 2000" in html and "FIRE_EVERY_MS = 100" in html and "MAX_IN_FLIGHT = 3" in html
+        "POLL_MS = 2000" in html and "FIRE_EVERY_MS = 100" in html and "MAX_IN_FLIGHT = 5" in html
     )
     assert 'maxlength="16"' in html and "X-Player" in html and "/api/fire" in html
     assert "http://" not in html.replace("http://www.w3.org", "")  # relative URLs only

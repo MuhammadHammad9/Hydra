@@ -19,17 +19,17 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-G-10 | Should | The leaderboard shall freeze when the phase becomes OVER and stay frozen until the next Start | TC-B-06 | T-033 |
 | FR-G-11 | Should | The board shall track and save peak ready pods and peak requests per second per round | TC-B-13 | T-031 |
 | FR-G-12 | Must | Round constants shall be changeable by environment variable without a rebuild | TC-B-02 | T-030, T-060 |
-| FR-G-13 | Should | The winner banner shall show for 8 s per round and then give way to the summary card | TC-U-09 | T-034, T-035 |
+| FR-G-13 | Should | The winner banner shall show for 8 s per round and then give way to the summary card | TC-U-09 | T-034, T-035, T-044 |
 | FR-G-14 | Must | The game shall run in any phase without refusing taps; scoring outside a round shall not change the frozen st… | TC-A-04, TC-B-06 | T-011, T-033 |
 | FR-P-01 | Must | /play shall open without installation on current mobile Chrome and Safari | TC-U-01 | T-034 |
 | FR-P-02 | Must | The join screen shall ask only for a name (max 16 characters) and show server errors inline | TC-U-01 | T-034 |
 | FR-P-03 | Must | After joining, the page shall store {id, name, color} in localStorage and reuse it on reload | TC-U-02 | T-034 |
-| FR-P-04 | Must | The page shall show the Waiting room (P2) until phase is warmup or battle | TC-U-03 | T-034 |
+| FR-P-04 | Must | The page shall show the Waiting room (P2) until phase is warmup or battle | TC-U-03 | T-034, T-044 |
 | FR-P-05 | Must | The page shall poll /lite every 2 s for phase, time left, winner and p95 | TC-U-03 | T-034 |
-| FR-P-06 | Must | While the big button is held, the page shall send one POST /api/fire every 100 ms with at most 3 requests in … | TC-U-04 | T-034 |
+| FR-P-06 | Must | While the big button is held, the page shall send one POST /api/fire every 100 ms with at most 3 requests in … | TC-U-04 | T-034, T-049 |
 | FR-P-07 | Must | Releasing, cancelling or leaving the button shall stop firing within 100 ms | TC-U-04 | T-034 |
 | FR-P-08 | Must | The button shall disable itself outside WARMUP and BATTLE | TC-U-03 | T-034 |
-| FR-P-09 | Should | The page shall show the player's score, rank and the current cloud p95 | TC-U-05 | T-034 |
+| FR-P-09 | Should | The page shall show the player's score, rank and the current cloud p95 | TC-U-05 | T-034, T-044, T-049 |
 | FR-P-10 | Must | The power-up button shall call POST /api/power, show a countdown for 10 s, and stay disabled until the round … | TC-U-06 | T-034 |
 | FR-P-11 | Must | On HTTP 403 from fire, or after a reset, the page shall clear its stored player and show P5 | TC-U-07 | T-034 |
 | FR-P-12 | Should | If the network fails for more than 10 s the page shall show an offline banner and retry without losing the pl… | TC-U-08 | T-034 |
@@ -38,12 +38,12 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-B-01 | Must | /board shall render at 1920x1080 and 1280x720 without scrolling and remain legible from 8 m | TC-U-11 | T-035 |
 | FR-B-02 | Must | The header shall show phase, time left, p95, requests per second, ready/desired pods and cost | TC-U-11 | T-035 |
 | FR-B-03 | Must | A breach bar shall show progress toward BREACH_SECONDS, empty outside BATTLE | TC-U-12 | T-035 |
-| FR-B-04 | Must | The page shall show a QR code and URL for joining while in LOBBY | TC-B-10, TC-U-11 | T-031, T-035, T-050 |
+| FR-B-04 | Must | The page shall show a QR code and URL for joining while in LOBBY | TC-B-10, TC-U-11 | T-031, T-035, T-044, T-050 |
 | FR-B-05 | Must | One column per node shall show one box per pod with state Ready, Starting, Pending or Terminating | TC-U-13 | T-032, T-035 |
 | FR-B-06 | Must | Each served request shall animate as a dot from the Internet area to the box of the pod that served it | TC-U-14 | T-035 |
-| FR-B-07 | Must | A node that joins the cluster shall appear as a new column within 4 s of becoming Ready | TC-L-07 | T-035, T-061 |
-| FR-B-08 | Should | Pending pods shall be drawn distinctly and listed with the reason when Kubernetes provides one | TC-L-06 | T-032, T-035, T-061 |
-| FR-B-09 | Must | The board shall show the top 5 leaderboard with BOT labels | TC-U-15 | T-035 |
+| FR-B-07 | Must | A node that joins the cluster shall appear as a new column within 4 s of becoming Ready | TC-L-07 | T-035, T-047, T-061 |
+| FR-B-08 | Should | Pending pods shall be drawn distinctly and listed with the reason when Kubernetes provides one | TC-L-06 | T-032, T-035, T-047, T-061 |
+| FR-B-09 | Must | The board shall show the top 5 leaderboard with BOT labels | TC-U-15 | T-035, T-044 |
 | FR-B-10 | Should | The board shall show a sparkline of the last 60 s of p95 with the threshold line | TC-U-15 | T-035 |
 | FR-B-11 | Should | The board shall show HPA current, desired, min, max and CPU percent | TC-U-13 | T-035 |
 | FR-B-12 | Must | The board shall receive snapshots through one EventSource and reconnect after 2 s on error | TC-U-16 | T-031, T-035, T-041 |
@@ -51,14 +51,14 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-B-14 | Should | The page shall respect prefers-reduced-motion by replacing dot flights with pod-box pulses | TC-U-17 | T-035, T-039 |
 | FR-B-15 | Must | The page shall cap simultaneous dot elements at 300 and never grow the DOM without bound | TC-U-14 | T-035 |
 | FR-B-16 | Could | Pressing F shall toggle fullscreen and H shall hide the host bar | TC-U-18 | T-035, T-039 |
-| FR-H-01 | Must | POST /host/start?key= shall start a round (section 4.2) | TC-B-07 | T-033 |
+| FR-H-01 | Must | POST /host/start?key= shall start a round (section 4.2) | TC-B-07 | T-033, T-044, T-049 |
 | FR-H-02 | Must | POST /host/reset?key= shall return to LOBBY keeping players | TC-B-07 | T-033 |
 | FR-H-03 | Should | POST /host/reset-players?key= shall delete all players and scores | TC-B-07 | T-033 |
 | FR-H-04 | Must | POST /host/save?key= shall write the round JSON to S3 (chapter 8) and return the S3 path | TC-B-13 | T-033 |
-| FR-H-05 | Must | The host bar shall appear only when the page URL has ?key= and shall enable buttons by phase (Figure 11.8) | TC-U-19 | T-035 |
-| FR-H-06 | Must | A wrong or missing key shall return 403, compared in constant time | TC-S-03 | T-033, T-070 |
+| FR-H-05 | Must | The host bar shall appear only when the page URL has ?key= and shall enable buttons by phase (Figure 11.8) | TC-U-19 | T-035, T-044 |
+| FR-H-06 | Must | A wrong or missing key shall return 403, compared in constant time | TC-S-03 | T-033, T-044, T-070 |
 | FR-H-07 | Must | The host key shall come from a Kubernetes Secret and never appear in logs | TC-S-04 | T-033 |
-| FR-H-08 | Should | Reset players shall ask for confirmation in the UI | TC-U-19 | T-035 |
+| FR-H-08 | Should | Reset players shall ask for confirmation in the UI | TC-U-19 | T-035, T-044 |
 | FR-A-01 | Must | GET /api/health shall return {ok, pod, node} in under 50 ms even when every worker thread is busy | TC-A-01 | T-010 |
 | FR-A-02 | Must | POST /api/join shall sanitise the name, create an id and colour, and return them | TC-A-02 | T-010 |
 | FR-A-03 | Should | Join shall return 503 when MAX_PLAYERS is reached | TC-A-03 | T-010 |
@@ -74,7 +74,7 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-A-13 | Should | The API shall log one line per start-up and one per error, never one per request | TC-K-12 | T-011, T-051 |
 | FR-A-14 | Must | Pod and node names shall come from the downward API (POD_NAME, NODE_NAME) | TC-K-04 | T-010, T-041 |
 | FR-T-01 | Must | tools/bots.py shall accept --url --bots --rate --duration --max-in-flight --power --tag --seed | TC-T-01 | T-036 |
-| FR-T-02 | Must | Every bot shall join with bot: true and appear as BOT-<tag>-NN | TC-T-02 | T-036, T-081, T-082 |
+| FR-T-02 | Must | Every bot shall join with bot: true and appear as BOT-<tag>-NN | TC-T-02 | T-036, T-049, T-081, T-082 |
 | FR-T-03 | Must | Bots shall use only the public API | TC-T-02 | T-036 |
 | FR-T-04 | Should | The tool shall print a summary every 5 s with sent, ok, 429, errors and median latency | TC-T-03 | T-036 |
 | FR-T-05 | Should | With --power each bot shall use its power-up once at a random moment | TC-T-04 | T-036 |
@@ -86,9 +86,9 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-I-03 | Must | Security groups shall implement Figure 13.1 exactly | TC-I-03 | T-021 |
 | FR-I-04 | Must | All instances shall require IMDSv2 with hop limit 2 | TC-I-04 | T-022 |
 | FR-I-05 | Must | One fixed server and an Auto Scaling Group of workers (min 1, desired 1, max 3) shall be created | TC-I-05 | T-023, T-062 |
-| FR-I-06 | Must | The ASG shall use target tracking on average CPU at 60 percent, detailed monitoring, warm-up 180 s, grace 300… | TC-I-05 | T-023 |
+| FR-I-06 | Must | The ASG shall use target tracking on average CPU at 60 percent, detailed monitoring, warm-up 180 s, grace 300… | TC-I-05 | T-023, T-046 |
 | FR-I-07 | Must | The ALB shall health-check /api/health and have idle timeout 120 s | TC-I-06 | T-022 |
-| FR-I-08 | Must | The S3 bucket shall be private with force_destroy and a random suffix | TC-I-07 | T-021 |
+| FR-I-08 | Must | The S3 bucket shall be private with force_destroy and a random suffix | TC-I-07 | T-021, T-046 |
 | FR-I-09 | Must | The node role shall allow only s3:PutObject on results/* of that bucket | TC-S-01 | T-021, T-070 |
 | FR-I-10 | Must | Terraform shall output play URL, board URL, ALB URL, server IP, ssh command, bucket, ASG name and kubeconfig … | TC-I-08 | T-023 |
 | FR-I-11 | Should | The variable existing_instance_profile shall disable IAM creation | TC-I-10 | T-021 |
@@ -107,9 +107,9 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-K-12 | Must | All app containers shall run as UID 10001, non-root, read-only root filesystem, no capabilities, /tmp as empt… | TC-S-06 | T-013, T-038, T-040 |
 | FR-K-13 | Should | The API ServiceAccount token shall not be mounted | TC-S-06 | T-040 |
 | FR-K-14 | Must | Pods shall tolerate a worker leaving: Pending pods shall reschedule on a new node without manual action | TC-L-07 | T-041, T-061 |
-| FR-S-01 | Must | Reading or listing the results bucket from a pod shall fail with AccessDenied (outside Learner Lab) | TC-S-01 | T-070 |
+| FR-S-01 | Must | Reading or listing the results bucket from a pod shall fail with AccessDenied (outside Learner Lab) | TC-S-01 | T-045, T-070 |
 | FR-S-02 | Must | A pod without the right label shall not reach Redis | TC-S-02 | T-070 |
-| FR-S-03 | Must | /host/* shall return 403 without the key | TC-S-03 | T-033, T-070 |
+| FR-S-03 | Must | /host/* shall return 403 without the key | TC-S-03 | T-033, T-044, T-070 |
 | FR-S-04 | Must | No .pem, terraform.tfstate, terraform.tfvars, kubeconfig.yaml, AWS keys or host key shall be committed | TC-S-04 | T-001, T-043, T-071, T-093 |
 | FR-S-05 | Must | SSH and the Kubernetes API shall be open only to one /32 | TC-S-05 | T-021, T-071 |
 | FR-S-06 | Must | The S3 bucket shall block all public access | TC-S-08 | T-021, T-071 |
@@ -117,8 +117,8 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | FR-S-08 | Should | The API shall reject request bodies over 1 KB | TC-A-14 | T-010, T-071 |
 | FR-S-09 | Must | The system shall never store personal data beyond a chosen display name | TC-S-09 | T-010, T-033, T-071 |
 | FR-S-10 | Should | Dependencies shall be pinned and scanned (pip-audit) before the first AWS deploy | TC-S-10 | T-043, T-071 |
-| FR-R-01 | Must | A saved result shall be a JSON object matching the schema in section 8.6 | TC-B-13 | T-033 |
-| FR-R-02 | Must | The object key shall be results/round-<id>-<epoch>.json | TC-B-13 | T-033 |
+| FR-R-01 | Must | A saved result shall be a JSON object matching the schema in section 8.6 | TC-B-13 | T-033, T-045, T-046 |
+| FR-R-02 | Must | The object key shall be results/round-<id>-<epoch>.json | TC-B-13 | T-033, T-045, T-047 |
 | FR-R-03 | Should | The object shall contain p95 over time at about one sample per snapshot second | TC-B-13 | T-033 |
 | FR-R-04 | Should | Saving before the round is OVER shall return 409 with a clear message | TC-B-13 | T-033 |
 | FR-R-05 | Could | A helper command in the report guide shall draw the graph from the JSON (matplotlib) | TC-E-06 | T-036, T-090 |
@@ -137,8 +137,8 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | NFR-PF-08 | Pods from Start to a new ready pod | 25 to 60 s **[M]** | T-051 |
 | NFR-PF-09 | Worker machine from alarm to node Ready | about 5 to 6 min **[M]** | T-061 |
 | NFR-PF-10 | Board CPU under 100 SSE clients | under 300m **[M]** | T-031, T-051 |
-| NFR-AV-01 | Loss of one API pod | No failed tap beyond those in flight; Service removes it within 15 s | T-063 |
-| NFR-AV-02 | Loss of one worker node | ALB stops routing to it within about 20 s (two failed checks 10 s apa… | T-062 |
+| NFR-AV-01 | Loss of one API pod | No failed tap beyond those in flight; Service removes it within 15 s | T-047, T-063 |
+| NFR-AV-02 | Loss of one worker node | ALB stops routing to it within about 20 s (two failed checks 10 s apa… | T-046, T-047, T-062 |
 | NFR-AV-03 | Redis restart | Board resubscribes within 1 s; phones recover after rejoin | T-032, T-063 |
 | NFR-AV-04 | Board restart | Pages reconnect within 4 s; round resets (accepted, D-010) | T-032, T-063 |
 | NFR-AV-05 | Single control-plane node | Accepted single point of failure (D-003) | T-083, T-091 |
@@ -147,11 +147,11 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | NFR-SC-02 | Least privilege everywhere: IAM, RBAC, security groups, NetworkPolicy |  | T-021, T-040, T-071 |
 | NFR-SC-03 | Secrets never in Git; state files treated as secrets |  | T-001, T-043, T-071, T-093 |
 | NFR-SC-04 | Containers hardened as in FR-K-12 |  | T-013, T-038, T-040, T-071 |
-| NFR-SC-05 | The public surface is exactly: ALB port 80, and SSH/6443 from one IP |  | T-071 |
-| NFR-UX-01 | First-time player from scan to first tap |  | T-034, T-039 |
+| NFR-SC-05 | The public surface is exactly: ALB port 80, and SSH/6443 from one IP |  | T-044, T-071 |
+| NFR-UX-01 | First-time player from scan to first tap |  | T-034, T-039, T-049 |
 | NFR-UX-02 | Phone fire button size |  | T-034, T-039 |
 | NFR-UX-03 | Touch targets |  | T-034, T-039 |
-| NFR-UX-04 | Text contrast on phone and board |  | T-034, T-035, T-039 |
+| NFR-UX-04 | Text contrast on phone and board |  | T-034, T-035, T-039, T-044 |
 | NFR-UX-05 | Colour is never the only signal |  | T-034, T-035, T-039 |
 | NFR-UX-06 | Projector legibility |  | T-035, T-039 |
 | NFR-UX-07 | Motion |  | T-035, T-039 |
@@ -166,7 +166,7 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | NFR-MT-06 | Infrastructure code passes terraform fmt -check and terraform validate; manifes… |  | T-020, T-040 |
 | NFR-CO-01 | Running cost |  | T-024, T-091 |
 | NFR-CO-02 | Budget alarm |  | T-002 |
-| NFR-CO-03 | Cleanup |  | T-024, T-042, T-092 |
+| NFR-CO-03 | Cleanup |  | T-024, T-046, T-042, T-092 |
 | NFR-CO-04 | Idle forgetting |  | T-002, T-042, T-092 |
 
 ## Test cases (102)
@@ -251,7 +251,7 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | TC-K-12 | Logs | T-011, T-051 |
 | TC-S-01 | S3 least privilege | T-070 |
 | TC-S-02 | NetworkPolicy | T-070 |
-| TC-S-03 | Host key | T-070 |
+| TC-S-03 | Host key | T-044, T-070 |
 | TC-S-04 | Secrets in Git | T-001, T-043, T-071 |
 | TC-S-05 | Admin ports | T-071 |
 | TC-S-06 | Container hardening | T-071 |
@@ -281,11 +281,11 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | ID | Goal | Proven by (tasks) |
 |---|---|---|
 | G1 | A live round is understandable to a classmate in under 30 seconds | T-039, T-080, T-091 |
-| G2 | The cloud visibly reacts | T-051, T-060, T-091 |
-| G3 | The game is close | T-060, T-080, T-091 |
-| G4 | Both scaling loops are demonstrable | T-061, T-091 |
-| G5 | The security story is provable on camera | T-070, T-091 |
-| G6 | Everything is reproducible | T-024, T-091, T-092 |
+| G2 | The cloud visibly reacts | T-048, T-051, T-060, T-091 |
+| G3 | The game is close | T-048, T-060, T-080, T-091 |
+| G4 | Both scaling loops are demonstrable | T-046, T-047, T-061, T-091 |
+| G5 | The security story is provable on camera | T-045, T-070, T-091 |
+| G6 | Everything is reproducible | T-024, T-046, T-091, T-092 |
 | G7 | Cost is controlled | T-002, T-024, T-091, T-092 |
 
 ## Risks (18)
@@ -293,10 +293,10 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | ID | Risk | Watched in (tasks) |
 |---|---|---|
 | R-01 | The AWS account cannot create IAM roles (Learner Lab) | T-070 |
-| R-02 | The game is unbalanced: players always win or always lose | T-060 |
-| R-03 | The capacity model is wrong about real behaviour | T-060 |
+| R-02 | The game is unbalanced: players always win or always lose | T-048, T-060 |
+| R-03 | The capacity model is wrong about real behaviour | T-048, T-060 |
 | R-04 | The venue network buffers SSE or blocks port 80 | T-084 |
-| R-05 | The ASG does not add a machine in time during the finale | T-061, T-084 |
+| R-05 | The ASG does not add a machine in time during the finale | T-046, T-061, T-084 |
 | R-06 | k3s or Terraform bootstrap fails on a fresh account | T-022 |
 | R-07 | Image architecture mismatch (built on Apple Silicon) | T-038, T-043 |
 | R-08 | Cost overrun from a forgotten stack | T-002, T-042, T-084, T-092 |
@@ -306,7 +306,7 @@ Each row lists the plan.md tasks that cite the id. The PRD's own matrix is `docs
 | R-12 | Bots mistaken for real players by viewers | T-036, T-081 |
 | R-13 | Scope creep (extra features) | T-001 |
 | R-14 | Claude Code produces code that passes tests but drifts from the PRD | T-001 |
-| R-15 | Time estimates are too low | T-024 |
+| R-15 | Time estimates are too low | T-024, T-048 |
 | R-16 | One student is unavailable | T-083 |
 | R-17 | A Kubernetes or AWS feature changes between this PRD and the build | T-002 |
 | R-18 | The ALB health check marks all nodes unhealthy while the app is starting | T-022 |

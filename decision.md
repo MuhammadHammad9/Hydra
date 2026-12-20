@@ -70,6 +70,8 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-062 | Live CloudWatch dashboard, alarms to SNS, results bucket lifecycle, optional scheduled pre-warm | Decided (confirm on AWS in T-046) |
 | D-063 | Incident timeline: the board measures self-healing (MTTD and MTTR) | Decided (confirm on AWS in T-062, T-063) |
 | D-064 | A calibrated flash-sale simulator predicts each round before it is paid for | Decided ([M] model only) |
+| D-065 | The admin adds bots from the console; phones count a tap when it is sent | Decided |
+| D-066 | A round is 15 s of warm-up and 60 s of battle | Decided (breach length still to be tuned in T-060) |
 
 ## The rules
 
@@ -358,3 +360,19 @@ Sources:
 
 - **Status.** Decided (model output only; recalibrate after each tuning session).
 - **Date and task.** 2026-12-20, T-048.
+
+### D-065 The admin adds bots from the console; phones count a tap when it is sent
+- **Decision.** (1) The admin console has a Bots panel: 0 to 250 labeled bots (`BOT-crew-NNN`), three speeds (4, 8 or 10 taps per second per bot) and one optional power-up per bot per round. The bots stay until the admin removes them or presses Reset players, and tap only while a round runs. `POST /host/bots {"count", "level", "power"}` and `GET /host/bots` are admin-only (D-056). The board writes the bot players to `storm:players` with `"crew": true`, keeps the speed in the Redis key `storm:crew`, and posts the plan twice a second to a new pod `storm-bots` (`k8s/45-bots.yaml`: the board image running `bot_crew.py`, no secret, no Redis, no Kubernetes token, reachable only from the board by NetworkPolicy). The bots tap through Traefik, so every tap is balanced over all API pods; without a plan for 5 s they stop. Bots plus people never pass 300 players. (2) The phone shows a tap, with its points, the moment it is sent and takes it back if the server refuses it; it allows 5 taps in flight instead of 3 (changes FR-P-06) and polls `/lite` every second while at most 60 players are in (changes D-042 for small games). The projector's dots fly 350 ms instead of 600 ms and names refresh every 0.5 s.
+- **Alternatives considered.** Bots inside the board process (they would take CPU from the projector stream). Bots on the operator's laptop only (needs a terminal; the admin asked for the panel). Letting the bot pod read Redis (would widen the policy of D-027). Moving the stack to a region near the players (a full rebuild; D-049 stands).
+- **Why.** The human asked on 2026-12-20 for bots in the admin panel, so a round can start without enough players, and reported that taps register late. Measured from Pakistan to `us-east-1`: about 400 ms per round trip on an idle server, so a score that waits for the answer is always late, and 3 taps in flight cannot reach 10 per second.
+- **Consequence and trade-off.** Measured on the local stack with a 1,127 ms median answer, the score moved 4 ms after the press and all 21 taps were confirmed. The network distance itself is unchanged: the projector still shows a tap after it reaches the server and comes back. The PRD text of FR-P-06, 9.4 and 9.5 is not edited without approval; this record is the override.
+- **Status.** Decided.
+- **Date and task.** 2026-12-20, T-049.
+
+### D-066 A round is 15 s of warm-up and 60 s of battle
+- **Decision.** `GRACE_SECONDS` 15 and `ROUND_SECONDS` 75 (warm-up plus battle), in the code defaults, the manifest and Docker Compose. Supersedes these two values of D-038; the others stand until T-060 tunes them.
+- **Alternatives considered.** Keep 45 s and 150 s (D-038).
+- **Why.** The human asked for it on 2026-12-20.
+- **Consequence and trade-off.** The HPA adds its first pods about 30 to 45 s after the load starts, so with `BREACH_SECONDS` 20 the players can win before the cloud has reacted: the first measured rounds (5 bots at 8 per second) ended so at 36 s. T-060 must tune this for the short round; results measured with the 150 s round no longer apply.
+- **Status.** Decided (balance not tuned yet).
+- **Date and task.** 2026-12-20, T-060.

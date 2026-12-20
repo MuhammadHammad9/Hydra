@@ -251,7 +251,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var MAX_DOTS = 300, FLIGHT_MS = 600, MAX_CALLOUTS = 3, CALLOUT_MS = 3200;
+  var MAX_DOTS = 300, FLIGHT_MS = 350, MAX_CALLOUTS = 3, CALLOUT_MS = 3200;
   var snap = null, info = { threshold: 500, breach_seconds: 20, round_seconds: 150, grace_seconds: 45 };
   var podEls = {}, colEls = {}, activeDots = 0, goneTimers = {};
   var peakRps = null, peakRound = null; // the snapshot has no peak req/s: tracked here per round

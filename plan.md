@@ -174,6 +174,10 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
   Requirements: G2, G3, R-02, R-03, R-15. Acceptance: `tools/tests/test_flash_sim.py` passes; `calibrate` reads the T-060 log and a saved round file; `whatif` and `compare` print tables marked [M]; recalibrated after each AWS tuning set.
   Progress 2026-12-20: `tools/flash_sim.py`, 25 test cases and `docs/simulator.md` written; calibrated on the two fair runs of tuning set 1 (pod start 15 s, metrics lag 37.5 s); first [M] suggestion `BREACH_SECONDS` 30 or `GRACE_SECONDS` 55, to be decided on AWS in T-060.
 
+- [ ] **T-049** (B, 2 h) [AWS] Admin-controlled bots and instant taps (asked for by the human on 2026-12-20; D-065, D-066)
+  Requirements: FR-T-02, FR-P-06, FR-P-09, FR-H-01, NFR-UX-01. Acceptance: the `test_d_065_*` tests pass; the admin sets, changes and removes bots from the console on AWS; a round is 15 s of warm-up and 60 s of battle; the phone's score moves at once on a press.
+  Progress 2026-12-20: built, reviewed (no blocking findings) and deployed as board image 1.3.1 with the new `storm-bots` pod. Local Chrome run: score moved 4 ms after the press while the server took 1,127 ms. On AWS: 2 rounds with 5 admin bots, no failed taps. Open: the projector stream arrives 0.4 to 2.5 s late on this network.
+
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
 **Goal.** App runs in the cluster behind the ALB.  
@@ -412,3 +416,4 @@ Add or reorder tasks only with a line here and, if the scope changes, a decision
 - 2026-12-16: added T-044 (admin login and console, admin controls, game layer), asked for by the humans after M3; placed at the end of M3 because it changes the board and both pages. Scope change recorded in D-056 to D-058. Built on branch `claude/gracious-wozniak-mqbr94` (from `claude/bug-free-prototype`); merged to `main` on 2026-12-16 when the humans asked.
 - 2026-12-16: added T-045 (season Lambda, D-060) after the humans chose idea 1 of `docs/course-alignment.md`; placed after T-044.
 - 2026-12-20: added T-046 (dashboard and alerts, D-062), T-047 (incident timeline, D-063) and T-048 (flash-sale simulator, D-064), built in parallel while the stack waited (`docs/ideas-plan.md`); placed after T-045.
+- 2026-12-20: added T-049 (admin bots, instant taps, 15 s + 60 s rounds), asked for by the human; placed after T-048. `tools/tune_run.py` added for T-060.
