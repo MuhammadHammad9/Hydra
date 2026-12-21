@@ -43,7 +43,7 @@ export const Intro: React.FC = () => {
       <AbsoluteFill style={{background: "radial-gradient(circle at 50% 50%, transparent 0, #0a0b0d 85%)"}} />
       <AbsoluteFill style={{justifyContent: "center", alignItems: "center"}}>
         <Fade from={6}>
-          <Kicker>CE408L · Cloud Computing Lab · Final project</Kicker>
+          <Kicker>CE-408 · Cloud and Distributed Computing · Final project</Kicker>
         </Fade>
         <div style={{display: "flex", marginTop: 26}}>
           {letters.map((l, i) => {
@@ -203,7 +203,7 @@ export const IaC: React.FC = () => (
     <Backdrop />
     <Terminal title="operator laptop — PowerShell / Git Bash" lines={applyLines} w={1180} h={900} fontSize={22} style={{position: "absolute", left: 90, top: 90}} />
     <div style={{position: "absolute", left: 1350, top: 150, width: 500}}>
-      <Stat at={180} value={<Count from={180} to={42} />} label="AWS resources, one command" />
+      <Stat at={180} value={<Count from={180} to={42} />} label="resources (38 in AWS)" />
       <Stat at={196} value={<><Count from={196} to={180} /> s</>} label="terraform apply, start to finish" color={C.green} />
       <Stat at={212} value="1" label="command to tear it all down" color={C.blue} />
     </div>
@@ -710,7 +710,7 @@ export const Outro: React.FC = () => {
   const f = useFrame();
   const {fps} = useVideoConfig();
   const tiles = [
-    {v: "42", l: "AWS resources from code"},
+    {v: "42", l: "resources from code, 38 in AWS"},
     {v: "180 s", l: "to build the AWS stack"},
     {v: "2 → 20", l: "pods under a crowd"},
     {v: "2 → 4", l: "machines, automatically"},
@@ -744,7 +744,7 @@ export const Outro: React.FC = () => {
             <div style={{textAlign: "right", fontFamily: MONO, fontSize: 26, color: C.muted, lineHeight: 1.7}}>
               Muhammad Hammad · Ahmad Murtaza
               <br />
-              CE408L Cloud Computing Lab
+              CE-408 Cloud and Distributed Computing
               <br />
               github.com/MuhammadHammad9/Hydra
             </div>
