@@ -17,7 +17,7 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 ## Status
 
 - Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
-- Current task: T-061 clean finale run; then T-070 proof 3 and the human tasks (phones, rehearsal, video, report); open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
+- Current task: the AWS stack is destroyed (2026-12-21); what is left is in `docs/submission-checklist.md`; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
 - Last updated: 2026-12-21 (finale, recovery and security runs on AWS, D-069 to D-071). Before that: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; both merged to `main` on 2026-12-16 at the humans' request: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
 - Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038 (the board image is now 290 MB by `docker image inspect`).
 
@@ -281,6 +281,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Requirements: PRD H.6, NFR-AV-05, NFR-CO-01, G1, G2, G3, G4, G5, G6, G7. Acceptance: both students can explain every section; every number in sections 6 to 9 comes from Measurements or a saved file; limitations (PRD 3.4 and 20.3) are listed honestly.
 - [ ] **T-092** (A, 1 h) [AWS] Destroy and rebuild from the written steps only, then final destroy and empty-list checks  
   Requirements: FR-I-12, NFR-CO-03, NFR-CO-04, G6, G7, R-08. Acceptance: TC-E-05 (rebuild in under 25 minutes using only the runbook) and TC-I-09 (both lists print `[]`) pass; total cost written to Measurements. Evidence: E-19, E-21.
+  Progress 2026-12-21: final destroy done after a last check (API 1.3, board 1.3.6, 288 of 288 taps through the ALB): 42 destroyed, every empty-list check returns `[]`, Terraform state empty. Results and season saved first. Not done: the timed rebuild from the runbook (TC-E-05) and the total cost from the Billing page.
 - [ ] **T-093** (A+B, 0.5 h) Hand-in package and final hygiene (PRD H.1 and H.8)  
   Requirements: FR-S-04, NFR-SC-03, R-09. Acceptance: repository, video, report and evidence pack are in place; `git ls-files` shows no `.pem`, state, tfvars, kubeconfig or key; any key ever shown on screen is rotated or deleted; the repo's visibility matches the answer to Q-06.
 
@@ -372,23 +373,23 @@ Name each file with its id. Status: have, missing, or n/a with a reason.
 |---|---|---|---|
 | E-01 | Terraform plan summary (33 to add with D-060) | T-024 |  |
 | E-02 | Terraform outputs | T-023 |  |
-| E-03 | Nodes ready (`kubectl get nodes -o wide`) | T-041 |  |
-| E-04 | Pods spread over nodes | T-041 |  |
+| E-03 | Nodes ready (`kubectl get nodes -o wide`) | T-041 || have: `evidence/E-03-nodes.txt`, `evidence/final-2026-12-21/E-03-nodes.txt` |
+| E-04 | Pods spread over nodes | T-041 || have: `evidence/final-2026-12-21/E-04-pods.txt` |
 | E-05 | Budget alarm | T-002 |  |
 | E-06 | ALB target health | T-041 |  |
 | E-07 | Board screenshots: lobby, battle, Pending pods, over | T-050, T-060 |  |
-| E-08 | HPA decisions (`describe hpa`) | T-060 |  |
-| E-09 | ASG activity: new machine | T-061 |  |
-| E-10 | CloudWatch alarm for the target-tracking policy | T-061 |  |
-| E-11 | Saved round JSON and graph | T-060, T-090 |  |
+| E-08 | HPA decisions (`describe hpa`) | T-060 || have: `evidence/E-08-hpa-round1.txt`, `evidence/final-2026-12-21/E-08-hpa.txt` |
+| E-09 | ASG activity: new machine | T-061 || have: `evidence/final-2026-12-21/E-09-asg-activity.json` (finale scale-outs and scale-ins) |
+| E-10 | CloudWatch alarm for the target-tracking policy | T-061 || partly: `E-10-alarm-history.json` has the project's `asg-scaled-out` alarm; the TargetTracking alarm screenshot is missing |
+| E-11 | Saved round JSON and graph | T-060, T-090 || have: `evidence/final-2026-12-21/s3/` (6 rounds, season) and `E-11-round-38-graph.png` |
 | E-12 | Security proof 1: S3 least privilege | T-070 |  |
 | E-13 | Security proof 2: NetworkPolicy | T-070 |  |
 | E-14 | Security proof 3: host key 403 | T-070 |  |
-| E-15 | Security group rules | T-071 |  |
+| E-15 | Security group rules | T-071 || have: `evidence/final-2026-12-21/E-15-security-groups.json` (holds the admin /32s: redact before sharing) |
 | E-16 | IAM policy as code | T-071 |  |
 | E-17 | Test run (`pytest -q`, `verify.sh`) | T-051, T-090 |  |
 | E-18 | Rehearsal table | T-080 |  |
-| E-19 | Destroy output and empty lists | T-092 |  |
+| E-19 | Destroy output and empty lists | T-092 || have: `evidence/final-2026-12-21/E-19-destroy.log` (42 destroyed) and `E-19-empty-lists.txt` (all empty) |
 | E-20 | Demo video file | T-082 |  |
 | E-21 | Cost evidence (Billing page after a day) | T-092 |  |
 

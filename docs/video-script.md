@@ -5,7 +5,7 @@ Status: script only. Nothing is recorded, and the AWS scenes have never been run
 ## Rules for every take
 - Caption **BOT** on screen for every second that bots run, including the time-lapse (D-023, FR-T-02).
 - Never show keys, the host key, a `.pem` file, `terraform.tfvars`, a kubeconfig, the AWS account id or your public IP. The repository is public and so is the video.
-- The host URL carries `?key=`. Open it before recording, go full screen so the address bar is hidden, and check the recorded frame. `H` hides the host bar. If full screen does not work, capture a crop without the address bar.
+- Log in at `/admin` before recording, off camera (D-056; `?key=` no longer works). Go full screen so the address bar is hidden; `H` hides the host bar. Never film the password being typed.
 - Record several takes. Keep one complete fallback take before the live demo (TC-E-04).
 - Save the round to S3 and download it before `terraform destroy`.
 
