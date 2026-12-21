@@ -1,0 +1,22 @@
+# Settings for the Traefik that k3s installs (D-073). Apply once per cluster:
+#   kubectl apply -f k8s/system/traefik-config.yaml
+# k3s re-runs its Traefik chart with these values, which restarts Traefik (a few seconds).
+#
+# Traefik normally drops the X-Forwarded-For header it receives, so the board saw an internal
+# address instead of the visitor and the login limiter counted per network path. Here Traefik
+# keeps the header when the request comes from a private address: the ALB and the nodes (VPC
+# 10.20.0.0/16, infra/main.tf) and the k3s service load balancer (pods 10.42.0.0/16). Visitors never come from
+# these ranges; 10.0.0.0/8 is wider than needed on purpose. The board then reads the header from the right (services/board/app.py).
+# Kept outside k8s/*.yaml because it is a k3s resource, not part of the app's schema check.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    ports:
+      web:
+        forwardedHeaders:
+          trustedIPs:
+            - 10.0.0.0/8

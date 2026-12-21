@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import http.client
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -99,6 +100,8 @@ class Settings:
     power_seconds: int = 10
     instance_type: str = "t3.small"  # D-050
     bots_url: str = ""  # the bot crew pod (D-065); empty turns the admin's bots off
+    # Hops allowed to vouch for X-Forwarded-For: the private ranges of the VPC, pods and Docker.
+    trusted_proxies: tuple = ()  # filled by load_settings (D-073)
 
 
 def _int(env, name, default, minimum=1):
@@ -112,6 +115,20 @@ def _int(env, name, default, minimum=1):
     if value < minimum:
         raise ValueError(f"{name} must be at least {minimum}, got {value}")
     return value
+
+
+# Private ranges: the VPC (10.0.0.0/16), k3s pods and services (10.42/10.43), Docker (172.16/12)
+# and loopback. No visitor reaches the ALB from one of these, so they are proxies, never players.
+DEFAULT_TRUSTED_PROXIES = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7"
+
+
+def parse_trusted_proxies(raw: str) -> tuple:
+    try:
+        return tuple(ipaddress.ip_network(x.strip()) for x in raw.split(",") if x.strip())
+    except ValueError as exc:
+        raise ValueError(
+            f"TRUSTED_PROXIES must be a comma-separated list of CIDRs: {exc}"
+        ) from None
 
 
 def load_settings(env=None) -> Settings:
@@ -167,6 +184,7 @@ def load_settings(env=None) -> Settings:
         power_seconds=_int(env, "POWER_SECONDS", d.power_seconds),
         instance_type=env.get("INSTANCE_TYPE") or d.instance_type,
         bots_url=(env.get("BOTS_URL") or "").rstrip("/"),
+        trusted_proxies=parse_trusted_proxies(env.get("TRUSTED_PROXIES", DEFAULT_TRUSTED_PROXIES)),
     )
 
 
@@ -1054,13 +1072,45 @@ class NoStoreJSON(JSONResponse):
         self.headers["cache-control"] = "no-store"
 
 
-def client_address(request: Request) -> str:
-    """The caller's address for the audit log and the login limiter. The first X-Forwarded-For
-    entry can be forged by a client, which is why the login limiter also has a global cap."""
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded:
-        return forwarded[:64]
-    return request.client.host if request.client else "unknown"
+def _parse_hop(hop: str):
+    """An address from one X-Forwarded-For hop, or None: brackets and a port are dropped, and an
+    IPv4-mapped IPv6 address becomes the IPv4 address."""
+    hop = hop.strip()
+    if hop.startswith("["):  # [v6]:port
+        hop = hop[1 : hop.find("]")] if "]" in hop else hop
+    elif hop.count(":") == 1:  # v4:port
+        hop = hop.split(":")[0]
+    try:
+        ip = ipaddress.ip_address(hop)
+    except ValueError:
+        return None
+    return ip.ipv4_mapped or ip if ip.version == 6 else ip
+
+
+def client_address(request: Request, trusted: tuple) -> str:
+    """The visitor's address, for the audit log and the login limiter (D-073).
+
+    Each proxy appends the address it saw to X-Forwarded-For (the ALB the visitor, Traefik the node
+    or service load balancer), and the direct peer is the last hop. Reading from the right and
+    skipping hops in `trusted` gives the first address no proxy of ours vouches for: entries a
+    client wrote itself sit to the left of it and cannot change it. A hop that is not an address,
+    or a chain that is internal all the way (Docker Compose), gives the direct peer, which a
+    client cannot choose.
+    """
+    peer = _parse_hop(request.client.host) if request.client else None
+    peer_key = str(peer) if peer else "unknown"
+    if peer is None or not any(peer in net for net in trusted):
+        return peer_key  # nobody we trust vouches for the header
+    hops = request.headers.get("x-forwarded-for", "").split(",")[-32:]
+    for raw in reversed(hops):
+        if not raw.strip():
+            continue
+        ip = _parse_hop(raw)
+        if ip is None:
+            return peer_key
+        if not any(ip in net for net in trusted):
+            return str(ip)
+    return peer_key
 
 
 def same_origin(request: Request) -> bool:
@@ -1135,7 +1185,7 @@ def create_app(board: Board | None = None) -> FastAPI:
         header_key = request.headers.get("x-host-key")
         if header_key is not None:
             # Wrong keys count with wrong passwords, so the key cannot be guessed without limit.
-            client, now = client_address(request), time.time()
+            client, now = client_address(request, b().s.trusted_proxies), time.time()
             wait = limiter.retry_after(client, now)
             if wait:
                 raise HTTPException(
@@ -1162,7 +1212,9 @@ def create_app(board: Board | None = None) -> FastAPI:
 
     def admin_action(request: Request, action: str):
         how = require_admin(request, write=True)
-        return lambda: b().audit_log(f"{action} ({how})", client_address(request))
+        return lambda: b().audit_log(
+            f"{action} ({how})", client_address(request, b().s.trusted_proxies)
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_req: Request, exc: StarletteHTTPException):
@@ -1207,7 +1259,7 @@ def create_app(board: Board | None = None) -> FastAPI:
 
     @app.post("/admin/login")
     async def admin_login(request: Request):
-        client = client_address(request)
+        client = client_address(request, b().s.trusted_proxies)
         if not same_origin(request):
             raise HTTPException(403, "Cross-site request refused")
 
@@ -1371,7 +1423,7 @@ def create_app(board: Board | None = None) -> FastAPI:
             raise HTTPException(400, 'Send {"locked": true} or {"locked": false}')
         result = await b().set_locked(data["locked"])
         action = "lock joining" if data["locked"] else "unlock joining"
-        b().audit_log(f"{action} ({how})", client_address(request))
+        b().audit_log(f"{action} ({how})", client_address(request, b().s.trusted_proxies))
         return result
 
     @app.post("/host/kick")
@@ -1382,7 +1434,9 @@ def create_app(board: Board | None = None) -> FastAPI:
         if not isinstance(pid, str) or not 0 < len(pid) <= 64:
             raise HTTPException(400, "Send the player id to remove")
         result = await b().kick(pid)
-        b().audit_log(f"kick {result['kicked']} ({how})", client_address(request))
+        b().audit_log(
+            f"kick {result['kicked']} ({how})", client_address(request, b().s.trusted_proxies)
+        )
         return result
 
     @app.post("/host/announce")
@@ -1409,7 +1463,9 @@ def create_app(board: Board | None = None) -> FastAPI:
         if not b().s.bots_url:
             raise HTTPException(503, "Bots are not set up on this server")
         result = await b().set_bots(count, level, power)
-        b().audit_log(f"bots {count} {level} ({how})", client_address(request))
+        b().audit_log(
+            f"bots {count} {level} ({how})", client_address(request, b().s.trusted_proxies)
+        )
         return result
 
     @app.get("/host/bots")

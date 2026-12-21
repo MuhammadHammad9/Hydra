@@ -275,3 +275,15 @@ def test_d_070_api_pod_keeps_serving_while_the_router_drops_it():
 def test_d_071_game_state_runs_on_the_server_not_on_a_worker(name):
     pod = find("Deployment", name)["spec"]["template"]["spec"]
     assert pod["nodeSelector"] == {"node-role.kubernetes.io/control-plane": "true"}
+
+
+def test_d_073_traefik_trusts_only_private_hops_for_forwarded_headers():
+    doc = yaml.safe_load((K8S / "system" / "traefik-config.yaml").read_text(encoding="utf-8"))
+    assert (doc["kind"], doc["metadata"]["name"], doc["metadata"]["namespace"]) == (
+        "HelmChartConfig",
+        "traefik",
+        "kube-system",
+    )
+    values = yaml.safe_load(doc["spec"]["valuesContent"])
+    assert values["ports"]["web"]["forwardedHeaders"]["trustedIPs"] == ["10.0.0.0/8"]
+    assert "insecure" not in values["ports"]["web"]["forwardedHeaders"]

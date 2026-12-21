@@ -77,7 +77,8 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-069 | A placeholder pod reserves room for the control plane on the server | Decided |
 | D-070 | Idle connections outlive the router, and API pods pause 5 s before they stop | Decided |
 | D-071 | Redis and the board run on the server node | Decided |
-| D-072 | Behind the ALB the login limiter counts per network path, not per visitor | Decided (known limit) |
+| D-072 | Behind the ALB the login limiter counts per network path, not per visitor | Superseded by D-073 |
+| D-073 | The board reads the visitor's address from the right of X-Forwarded-For; Traefik trusts private hops | Decided |
 
 ## The rules
 
@@ -428,5 +429,15 @@ Sources:
 - **Alternatives considered.** Configure Traefik to trust forwarded headers from the VPC and pod ranges, then take the entry the ALB added (not the first one, which a client can forge). This needs a `HelmChartConfig` for the packaged Traefik and a code change; it is the fix if the per-visitor lock matters.
 - **Why.** Proof 3 on 2026-12-21 (`evidence/T-070-proof3.log`): one wrong host key and wrong passwords from one laptop gave 401 nine times, then 429 with `Retry-After` of about 15 minutes. The failures were spread over two paths, so each path reached its 5-failure lock only after about 10 attempts in total.
 - **Consequence and trade-off.** Guessing stays limited: a path locks after 5 failures, and the global cap (25 failures stop all logins for 5 minutes) still applies. But a lock hits everyone on that path, the admin included, and the audit log shows internal addresses, not visitors. As D-056 already says, the admin logs in before the audience arrives, and a session keeps working through a lock.
-- **Status.** Decided (known limit).
+- **Status.** Superseded by D-073.
+- **Date and task.** 2026-12-21, T-070.
+
+### D-073 The board reads the visitor's address from the right of X-Forwarded-For; Traefik trusts private hops
+- **Decision.** Supersedes D-072. Two parts.
+  - `k8s/system/traefik-config.yaml`, a k3s `HelmChartConfig`, sets `forwardedHeaders.trustedIPs` to `10.0.0.0/8` for the `web` entry point. Traefik then keeps the `X-Forwarded-For` header that the ALB sets, when the request comes from the VPC (10.20.0.0/16) or the pod network (10.42.0.0/16). The file lives outside `k8s/*.yaml` because the app's schema check does not know k3s resources; the runbook applies it once per cluster.
+  - The board's `client_address` takes every hop of `X-Forwarded-For` plus the direct peer, and reads them from the right. It skips hops inside `TRUSTED_PROXIES` (new setting; default: the private IPv4 ranges, loopback and private IPv6) and returns the first hop outside them. If the direct peer is not trusted, a hop is not an address, or every hop is internal (Docker Compose), it returns the direct peer, which a client cannot choose. Ports, brackets and IPv4-mapped IPv6 forms are normalised; only the last 32 hops are read.
+- **Alternatives considered.** Take the first entry (before): a client can write it. Set Traefik's `insecure` mode: it would keep a header from anyone who reaches a node. Use the ALB's PROXY protocol or `X-Forwarded-For` processing modes: they need Terraform changes to the ALB and the listener.
+- **Why.** Before this, the lock took about 10 attempts and hit everyone on the same path (D-072), and the audit log showed internal addresses.
+- **Consequence and trade-off.** Measured on AWS on 2026-12-21 with board 1.3.5 and again with 1.3.6 (`evidence/T-070-proof3-d073.log`): a wrong host key gave 403, four wrong passwords gave 401, the fifth failure gave 429, and a request with a forged `X-Forwarded-For` was still refused with 429. The board logged the laptop's public address. The safety rests on two facts: no visitor reaches the ALB from a private address, and a direct peer outside `TRUSTED_PROXIES` is never allowed to vouch for the header. If the cluster ever moves behind another proxy, add its range. The admin console now needs a fresh login from an address that is not locked.
+- **Status.** Decided.
 - **Date and task.** 2026-12-21, T-070.

@@ -20,7 +20,10 @@ def run(coro):
 
 
 def client_for(mod, board):
-    return TestClient(mod.create_app(board), raise_server_exceptions=False)
+    # The peer is Traefik inside the cluster, as on AWS, so X-Forwarded-For counts (D-073).
+    return TestClient(
+        mod.create_app(board), raise_server_exceptions=False, client=("10.42.0.9", 50000)
+    )
 
 
 def login(c, password=ADMIN_PASSWORD, **headers):
@@ -622,3 +625,98 @@ def test_d_061_info_sends_power_up_values(mod, make_board):
     with client_for(mod, b) as c:
         info = c.get("/info").json()
     assert info["heavy_mult"] == 3 and info["power_seconds"] == 7
+
+
+# D-073: the visitor's address behind ALB, node and Traefik, read from the right of the header.
+INTERNAL = ("10.42.0.9", 50000)  # how Traefik reaches the board inside the cluster
+
+
+def env(**extra):
+    return {"HOST_KEY": "k", "ADMIN_PASSWORD_HASH": ADMIN_HASH, "K8S_MODE": "off", **extra}
+
+
+def address(mod, xff=None, peer=INTERNAL, trusted=None):
+    trusted = mod.parse_trusted_proxies(mod.DEFAULT_TRUSTED_PROXIES) if trusted is None else trusted
+    scope = {"type": "http", "headers": [], "client": peer}
+    if xff is not None:
+        scope["headers"] = [(b"x-forwarded-for", xff.encode())]
+    return mod.client_address(mod.Request(scope), trusted)
+
+
+def test_d_073_visitor_address_skips_internal_hops(mod):
+    # ALB appends the visitor; Traefik (trusting the VPC) appends the node or svclb address.
+    assert address(mod, "203.0.113.9, 10.0.1.25") == "203.0.113.9"
+    assert address(mod, "203.0.113.9, 10.0.1.25, 10.42.1.7") == "203.0.113.9"
+
+
+def test_d_073_a_forged_entry_cannot_change_the_address(mod):
+    # The client sends its own X-Forwarded-For; the ALB appends the real address after it.
+    assert address(mod, "198.51.100.1, 203.0.113.9, 10.0.1.25") == "203.0.113.9"
+    assert address(mod, "10.0.0.5, 203.0.113.9, 10.0.1.25") == "203.0.113.9"
+    assert address(mod, "garbage, 203.0.113.9, 10.0.1.25") == "203.0.113.9"
+
+
+def test_d_073_header_from_an_untrusted_peer_is_ignored(mod):
+    assert address(mod, "198.51.100.1", peer=("203.0.113.50", 4000)) == "203.0.113.50"
+
+
+def test_d_073_all_internal_uses_the_first_hop(mod):
+    assert address(mod) == "10.42.0.9"  # no header: the peer itself
+    # Docker Compose: nginx sends the gateway; a forged entry must not choose the key either.
+    assert address(mod, "172.18.0.1") == "10.42.0.9"
+    assert address(mod, "203.0.113.66, 172.18.0.1", peer=("172.18.0.5", 1)) == "203.0.113.66"
+    assert address(mod, "10.9.9.9, 172.18.0.1", peer=("172.18.0.5", 1)) == "172.18.0.5"
+
+
+def test_d_073_trusted_proxies_setting(mod):
+    assert address(mod, "203.0.113.9", trusted=()) == "10.42.0.9"  # empty: trust nobody
+    assert mod.load_settings(env(TRUSTED_PROXIES="10.0.0.0/16")).trusted_proxies == (
+        mod.ipaddress.ip_network("10.0.0.0/16"),
+    )
+    with pytest.raises(ValueError, match="TRUSTED_PROXIES"):
+        mod.load_settings(env(TRUSTED_PROXIES="10.0.0.0/33"))
+
+
+def test_d_073_lockout_is_per_visitor_behind_the_proxies(mod, make_board):
+    with TestClient(
+        mod.create_app(make_board()), raise_server_exceptions=False, client=INTERNAL
+    ) as c:
+        hops = {"X-Forwarded-For": "203.0.113.9, 10.0.1.25"}
+        other_node = {"X-Forwarded-For": "203.0.113.9, 10.0.2.40"}  # same visitor, other path
+        for h in (hops, other_node, hops, other_node, hops):
+            assert login(c, "guess-guess-guess", **h).status_code == 401
+        assert login(c, **other_node).status_code == 429  # 5 failures, counted together
+        forged = {"X-Forwarded-For": "198.51.100.1, 203.0.113.9, 10.0.1.25"}
+        assert login(c, **forged).status_code == 429  # a forged first entry does not help
+        assert login(c, **{"X-Forwarded-For": "203.0.113.77, 10.0.1.25"}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "xff, peer, want",
+    [
+        ("203.0.113.9, ::ffff:10.0.1.25", INTERNAL, "203.0.113.9"),  # mapped internal hop
+        ("203.0.113.9", ("::ffff:10.42.0.9", 1), "203.0.113.9"),  # mapped peer
+        ("203.0.113.9:4431, 10.0.1.25:80", INTERNAL, "203.0.113.9"),  # ports
+        ("[2001:db8::7]:443, [fd00::1]:80", INTERNAL, "2001:db8::7"),  # brackets
+        ("2001:db8::7, 10.0.1.25", INTERNAL, "2001:db8::7"),
+        ("not-an-ip, 10.0.1.25", INTERNAL, "10.42.0.9"),  # garbage: the peer, never the text
+        ("  ,  , ", INTERNAL, "10.42.0.9"),  # empty entries
+        (", ".join(["198.51.100.1"] * 500 + ["203.0.113.9", "10.0.1.25"]), INTERNAL, "203.0.113.9"),
+    ],
+)
+def test_d_073_hop_forms(mod, xff, peer, want):
+    assert address(mod, xff, peer=peer) == want
+
+
+def test_d_073_trusted_ranges_cover_the_vpc_and_pods(mod):
+    import re
+    from pathlib import Path
+
+    root = Path(mod.__file__).resolve().parents[2]
+    vpc = re.search(r'cidr_block\s*=\s*"([0-9./]+)"', (root / "infra/main.tf").read_text()).group(1)
+    trusted = mod.parse_trusted_proxies(mod.DEFAULT_TRUSTED_PROXIES)
+    for cidr in (vpc, "10.42.0.0/16", "10.43.0.0/16"):
+        net = mod.ipaddress.ip_network(cidr)
+        assert any(net.subnet_of(t) for t in trusted if t.version == 4), cidr
+    traefik = (root / "k8s/system/traefik-config.yaml").read_text()
+    assert vpc.startswith("10.") and "- 10.0.0.0/8" in traefik
