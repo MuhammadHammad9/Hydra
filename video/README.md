@@ -1,6 +1,6 @@
 # Demo video
 
-The demo video of Tap Storm, built with [Remotion](https://www.remotion.dev/) (React components rendered to MP4). The finished file is `docs/video/tap-storm-demo.mp4`.
+The demo video of Tap Storm, built with [Remotion](https://www.remotion.dev/) (React components rendered to MP4). The finished file is `video/out/tap-storm-demo.mp4` (local file, kept out of Git).
 
 ## What is in it
 

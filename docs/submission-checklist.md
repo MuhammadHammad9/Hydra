@@ -25,7 +25,7 @@ Written when the stack was destroyed. Later the same day it was rebuilt for the 
 |---|---|---|---|
 | 1 | **Secure GitHub.** Revoke tokens, SSH keys and sessions; turn on 2FA; delete branch `claude/gracious-wozniak-mqbr94` (malware); check your other repositories. | SECURITY note in `plan.md` | The account was used to push a backdoor |
 | 2 | Play rounds with real phones and 2 to 4 real people; first-time player joins and fires within 30 s | T-050, T-080 (TC-E-02, TC-L-04) | Goal G1 and G3; the Rehearsal log is empty |
-| 3 | Demo video: watch `docs/video/tap-storm-demo.mp4` end to end; add a voice-over if the course wants narration | T-081, T-082 (E-20) | Rendered 2026-12-21 (about 3 min 54 s, no narration). Source in `video/` |
+| 3 | Demo video: watch `video/out/tap-storm-demo.mp4` (local file, kept out of Git) end to end; add a voice-over if the course wants narration | T-081, T-082 (E-20) | Rendered 2026-12-21 (about 3 min 54 s, no narration). Source in `video/` |
 | 4 | Film the three security proofs | T-070 (E-12, E-13, E-14) | The proofs passed, but nothing is filmed |
 | 5 | Read the report (`docs/report/Tap-Storm-Report.pdf`), add your roll numbers on the cover, check the second student's name | T-091 | Written on 21 Dec from the measured numbers, with diagrams and live screenshots |
 | 6 | Fill the viva answers with the measured numbers and hold a mock viva both ways | T-083 | `docs/viva.md` has the numbers table filled; answer text is from 2026-12-16 |
