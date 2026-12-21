@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" font-family="Segoe UI, DejaVu Sans, Arial, sans-serif" font-size="13" fill="#1f2933">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+    <style>
+      .b{rx:8;stroke-width:1.4}
+      .t{font-weight:600}
+      .s{font-size:11.5px;fill:#4b5563}
+      .ln{stroke:#374151;stroke-width:1.5;fill:none;marker-end:url(#a)}
+      .h{font-weight:700;font-size:12px;fill:#6b7280;letter-spacing:.08em}
+    </style>
+  </defs>
+  <rect width="1100" height="560" fill="#fff"/>
+  <text x="24" y="34" font-size="20" font-weight="700">Block diagram: functional parts and what flows between them</text>
+
+  <text x="40" y="78" class="h">CLIENTS</text>
+  <text x="300" y="78" class="h">EDGE</text>
+  <text x="520" y="78" class="h">SERVICES</text>
+  <text x="790" y="78" class="h">STATE AND PLATFORM</text>
+
+  <!-- clients -->
+  <rect x="24" y="96" width="200" height="74" fill="#eef2ff" stroke="#6366f1" class="b"/>
+  <text x="124" y="122" text-anchor="middle" class="t">Phone page (play.html)</text>
+  <text x="124" y="141" text-anchor="middle" class="s">hold to fire: up to 5 taps in flight</text>
+  <text x="124" y="157" text-anchor="middle" class="s">polls /lite every 1-2 s</text>
+  <rect x="24" y="196" width="200" height="74" fill="#eef2ff" stroke="#6366f1" class="b"/>
+  <text x="124" y="222" text-anchor="middle" class="t">Projector (board.html)</text>
+  <text x="124" y="241" text-anchor="middle" class="s">one SSE stream, 4 frames/s</text>
+  <text x="124" y="257" text-anchor="middle" class="s">pods, dots, leaderboard</text>
+  <rect x="24" y="296" width="200" height="74" fill="#eef2ff" stroke="#6366f1" class="b"/>
+  <text x="124" y="322" text-anchor="middle" class="t">Admin console (admin.html)</text>
+  <text x="124" y="341" text-anchor="middle" class="s">login, start/reset, bots,</text>
+  <text x="124" y="357" text-anchor="middle" class="s">lock, kick, announce, save</text>
+  <rect x="24" y="396" width="200" height="60" fill="#fef3c7" stroke="#d97706" class="b"/>
+  <text x="124" y="421" text-anchor="middle" class="t">storm-bots pod</text>
+  <text x="124" y="440" text-anchor="middle" class="s">BOT-crew-NNN, set by admin</text>
+
+  <!-- edge -->
+  <rect x="270" y="150" width="170" height="64" fill="#fff7ed" stroke="#ea580c" class="b"/>
+  <text x="355" y="176" text-anchor="middle" class="t">ALB</text>
+  <text x="355" y="196" text-anchor="middle" class="s">public entry, port 80</text>
+  <rect x="270" y="250" width="170" height="64" fill="#dbeafe" stroke="#2563eb" class="b"/>
+  <text x="355" y="276" text-anchor="middle" class="t">Traefik</text>
+  <text x="355" y="296" text-anchor="middle" class="s">routes /api/* and the rest</text>
+
+  <!-- services -->
+  <rect x="490" y="110" width="240" height="140" fill="#e0e7ff" stroke="#4f46e5" class="b"/>
+  <text x="610" y="134" text-anchor="middle" class="t">storm-api (2 to 20 pods)</text>
+  <text x="506" y="158" class="s">• join, fire, power, health</text>
+  <text x="506" y="176" class="s">• each tap burns 50 ms of CPU</text>
+  <text x="506" y="194" class="s">• latency measured at ASGI entry</text>
+  <text x="506" y="212" class="s">• rate limit 12 taps/s per player</text>
+  <text x="506" y="230" class="s">• one Redis pipeline per tap</text>
+  <rect x="490" y="280" width="240" height="176" fill="#dcfce7" stroke="#16a34a" class="b"/>
+  <text x="610" y="304" text-anchor="middle" class="t">storm-board (1 pod)</text>
+  <text x="506" y="328" class="s">• rules engine: p95 over 10 s</text>
+  <text x="506" y="346" class="s">• phases LOBBY, WARMUP, BATTLE, OVER</text>
+  <text x="506" y="364" class="s">• reads pods, HPA, nodes (read-only)</text>
+  <text x="506" y="382" class="s">• incident timeline: MTTD, MTTR</text>
+  <text x="506" y="400" class="s">• admin login, lockout per visitor</text>
+  <text x="506" y="418" class="s">• snapshot to SSE every 250 ms</text>
+  <text x="506" y="436" class="s">• saves the round to S3</text>
+
+  <!-- state -->
+  <rect x="790" y="96" width="280" height="80" fill="#fee2e2" stroke="#dc2626" class="b"/>
+  <text x="930" y="122" text-anchor="middle" class="t">Redis</text>
+  <text x="930" y="142" text-anchor="middle" class="s">storm:players, storm:score, rate keys</text>
+  <text x="930" y="160" text-anchor="middle" class="s">channel storm:events (one per tap)</text>
+  <rect x="790" y="200" width="280" height="80" fill="#f3f4f6" stroke="#6b7280" class="b"/>
+  <text x="930" y="226" text-anchor="middle" class="t">Kubernetes API (k3s)</text>
+  <text x="930" y="246" text-anchor="middle" class="s">HPA adds pods (seconds)</text>
+  <text x="930" y="264" text-anchor="middle" class="s">Pending pods when nodes are full</text>
+  <rect x="790" y="304" width="280" height="64" fill="#ede9fe" stroke="#7c3aed" class="b"/>
+  <text x="930" y="330" text-anchor="middle" class="t">EC2 Auto Scaling Group</text>
+  <text x="930" y="350" text-anchor="middle" class="s">adds a machine on CPU (minutes)</text>
+  <rect x="790" y="392" width="130" height="64" fill="#ecfdf5" stroke="#059669" class="b"/>
+  <text x="855" y="418" text-anchor="middle" class="t">S3</text>
+  <text x="855" y="438" text-anchor="middle" class="s">round JSON</text>
+  <rect x="940" y="392" width="130" height="64" fill="#fdf4ff" stroke="#c026d3" class="b"/>
+  <text x="1005" y="418" text-anchor="middle" class="t">Lambda</text>
+  <text x="1005" y="438" text-anchor="middle" class="s">season table</text>
+  <rect x="790" y="476" width="280" height="56" fill="#fef2f2" stroke="#dc2626" class="b"/>
+  <text x="930" y="500" text-anchor="middle" class="t">CloudWatch + SNS</text>
+  <text x="930" y="518" text-anchor="middle" class="s">dashboard, alarms, e-mail</text>
+
+  <!-- arrows -->
+  <path class="ln" d="M224,133 C250,133 250,175 268,178"/>
+  <path class="ln" d="M224,233 C250,233 250,195 268,192"/>
+  <path class="ln" d="M224,333 C250,333 250,205 268,200"/>
+  <path class="ln" d="M224,426 C255,426 260,300 268,295"/>
+  <path class="ln" d="M355,214 L355,248"/>
+  <path class="ln" d="M440,270 C465,270 470,190 488,185"/>
+  <text x="448" y="216" class="s">taps</text>
+  <path class="ln" d="M440,292 C465,292 470,350 488,355"/>
+  <text x="446" y="340" class="s">pages</text>
+  <path class="ln" d="M730,150 L788,140"/>
+  <text x="742" y="132" class="s">score + event</text>
+  <path class="ln" d="M788,160 C760,200 750,280 732,300"/>
+  <text x="742" y="230" class="s">subscribe</text>
+  <path class="ln" d="M788,240 L732,330"/>
+  <path class="ln" d="M930,280 L930,302"/>
+  <path class="ln" d="M732,440 L788,424"/>
+  <path class="ln" d="M920,424 L938,424"/>
+  <path class="ln" d="M1070,336 C1094,340 1094,500 1072,504"/>
+</svg>

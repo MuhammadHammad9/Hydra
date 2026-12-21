@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" font-family="Segoe UI, DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#1f2933">
+  <style>.h{font-weight:700;font-size:15px}.m{font-weight:700;font-size:12px}.s{font-size:11.5px;fill:#4b5563}</style>
+  <rect width="1100" height="430" fill="#fff"/>
+  <text x="24" y="34" font-size="20" font-weight="700">Two scaling loops, measured on AWS</text>
+  <text x="24" y="56" class="s">Pods are added in tens of seconds; a new machine takes minutes. Times below come from round 38 and finale run 3 (21 Dec 2026).</text>
+
+  <text x="24" y="100" class="h" fill="#1d4ed8">Pod loop: Horizontal Pod Autoscaler (2 to 10 pods, 50% CPU)</text>
+  <line x1="60" y1="150" x2="1060" y2="150" stroke="#2563eb" stroke-width="3"/>
+  <g text-anchor="middle">
+    <circle cx="80" cy="150" r="8" fill="#fff" stroke="#2563eb" stroke-width="3"/><text x="80" y="130" class="m">0 s</text><text x="80" y="176" class="s">round starts,</text><text x="80" y="191" class="s">2 pods</text>
+    <circle cx="300" cy="150" r="8" fill="#fff" stroke="#2563eb" stroke-width="3"/><text x="300" y="130" class="m">15 s</text><text x="300" y="176" class="s">battle begins,</text><text x="300" y="191" class="s">p95 already over 500 ms</text>
+    <circle cx="520" cy="150" r="8" fill="#fff" stroke="#2563eb" stroke-width="3"/><text x="520" y="130" class="m">33 s</text><text x="520" y="176" class="s">HPA asks for 6 pods</text><text x="520" y="191" class="s">(metrics lag behind load)</text>
+    <circle cx="740" cy="150" r="8" fill="#fff" stroke="#2563eb" stroke-width="3"/><text x="740" y="130" class="m">39 to 44 s</text><text x="740" y="176" class="s">new pods Ready,</text><text x="740" y="191" class="s">6 pods serving</text>
+    <circle cx="960" cy="150" r="8" fill="#2563eb" stroke="#2563eb" stroke-width="3"/><text x="960" y="130" class="m">54 s</text><text x="960" y="176" class="s">p95 back under 500 ms,</text><text x="960" y="191" class="s">8 pods by 58 s</text>
+  </g>
+
+  <text x="24" y="250" class="h" fill="#b45309">Machine loop: EC2 Auto Scaling Group (1 to 3 workers, 60% CPU)</text>
+  <line x1="60" y1="300" x2="1060" y2="300" stroke="#d97706" stroke-width="3"/>
+  <g text-anchor="middle">
+    <circle cx="80" cy="300" r="8" fill="#fff" stroke="#d97706" stroke-width="3"/><text x="80" y="280" class="m">0 min</text><text x="80" y="326" class="s">100 bots start</text>
+    <circle cx="280" cy="300" r="8" fill="#fff" stroke="#d97706" stroke-width="3"/><text x="280" y="280" class="m">1.6 min</text><text x="280" y="326" class="s">nodes full:</text><text x="280" y="341" class="s">9 pods Pending</text>
+    <circle cx="500" cy="300" r="8" fill="#fff" stroke="#d97706" stroke-width="3"/><text x="500" y="280" class="m">4.3 min</text><text x="500" y="326" class="s">CPU alarm fires,</text><text x="500" y="341" class="s">new instance launches</text>
+    <circle cx="720" cy="300" r="8" fill="#fff" stroke="#d97706" stroke-width="3"/><text x="720" y="280" class="m">5.3 min</text><text x="720" y="326" class="s">k3s agent Ready,</text><text x="720" y="341" class="s">Pending pods start</text>
+    <circle cx="960" cy="300" r="8" fill="#d97706" stroke="#d97706" stroke-width="3"/><text x="960" y="280" class="m">9.7 min</text><text x="960" y="326" class="s">4 nodes, 20 pods,</text><text x="960" y="341" class="s">no pod restarts</text>
+  </g>
+  <rect x="24" y="370" width="1052" height="44" rx="8" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="40" y="390" class="s">Scale-in: pods went back to 2 about 3.5 minutes after the load stopped; the extra workers were removed after 18 and 19 minutes.</text>
+  <text x="40" y="406" class="s">The gap between the loops is the whole point of the game: a burst shorter than about a minute is over before any new pod is serving.</text>
+</svg>

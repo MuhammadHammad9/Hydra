@@ -1,6 +1,6 @@
 # Submission checklist (2026-12-21)
 
-State when the AWS stack was destroyed. Task ids are from `plan.md`; evidence ids are from its tracker.
+Written when the stack was destroyed. Later the same day it was rebuilt for the report and is running again: destroy it when you are done (runbook section 9). Task ids are from `plan.md`; evidence ids are from its tracker.
 
 ## Done and checked
 
@@ -27,7 +27,7 @@ State when the AWS stack was destroyed. Task ids are from `plan.md`; evidence id
 | 2 | Play rounds with real phones and 2 to 4 real people; first-time player joins and fires within 30 s | T-050, T-080 (TC-E-02, TC-L-04) | Goal G1 and G3; the Rehearsal log is empty |
 | 3 | Record the demo video (about 7 min, "BOT" caption while bots run) and edit it | T-081, T-082 (E-20) | A deliverable. `docs/video-script.md` is ready |
 | 4 | Film the three security proofs | T-070 (E-12, E-13, E-14) | The proofs passed, but nothing is filmed |
-| 5 | Write the report from `docs/report/outline.md` with the numbers in `plan.md` Measurements | T-091 | A deliverable. The outline is ready, the text is not written |
+| 5 | Read the report (`docs/report/Tap-Storm-Report.pdf`), add your roll numbers on the cover, check the second student's name | T-091 | Written on 21 Dec from the measured numbers, with diagrams and live screenshots |
 | 6 | Fill the viva answers with the measured numbers and hold a mock viva both ways | T-083 | `docs/viva.md` has the numbers table filled; answer text is from 2026-12-16 |
 | 7 | Screenshots: board in lobby, battle, Pending pods, over (E-07); budget alarm (E-05); target health (E-06); TargetTracking alarm (E-10) | E-05, E-06, E-07, E-10 | Need a running stack for E-06, E-07 and E-10 |
 | 8 | Billing page after a day: total cost | T-092 (E-21) | `plan.md` Measurements, last row |

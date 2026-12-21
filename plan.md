@@ -17,7 +17,7 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 ## Status
 
 - Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
-- Current task: the AWS stack is destroyed (2026-12-21); what is left is in `docs/submission-checklist.md`; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
+- Current task: the AWS stack was rebuilt on 2026-12-21 for the report and is running (about $0.10 per hour; destroy with runbook section 9); report in `docs/report/`; what is left is in `docs/submission-checklist.md`; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
 - Last updated: 2026-12-21 (finale, recovery and security runs on AWS, D-069 to D-071). Before that: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; both merged to `main` on 2026-12-16 at the humans' request: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
 - Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038 (the board image is now 290 MB by `docker image inspect`).
 
@@ -278,6 +278,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
 - [ ] **T-090** (A+B, 1.5 h) Collect all evidence items and generate the results graph from S3  
   Requirements: FR-R-05, NFR-PF-04. Acceptance: TC-E-06 passes (figure matches the saved JSON); every item of the tracker below is have or not-applicable with a reason. Evidence: E-01 to E-21 reviewed; E-11, E-17.
 - [ ] **T-091** (A+B, 2 h) Write the report from the outline in PRD Appendix H.6  
+  Progress 2026-12-21: `docs/report/report.html` and `Tap-Storm-Report.pdf` (25 pages) written from Measurements and saved files, with diagrams, charts (`make_figures.py`), screenshots and CloudWatch graphs from a rebuilt stack (42 resources in 180 s; a round with one person and 10 bots, players won, saved to S3, season updated). Left: both students read it and can explain every section; roll numbers on the cover.
   Requirements: PRD H.6, NFR-AV-05, NFR-CO-01, G1, G2, G3, G4, G5, G6, G7. Acceptance: both students can explain every section; every number in sections 6 to 9 comes from Measurements or a saved file; limitations (PRD 3.4 and 20.3) are listed honestly.
 - [ ] **T-092** (A, 1 h) [AWS] Destroy and rebuild from the written steps only, then final destroy and empty-list checks  
   Requirements: FR-I-12, NFR-CO-03, NFR-CO-04, G6, G7, R-08. Acceptance: TC-E-05 (rebuild in under 25 minutes using only the runbook) and TC-I-09 (both lists print `[]`) pass; total cost written to Measurements. Evidence: E-19, E-21.

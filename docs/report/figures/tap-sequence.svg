@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" font-family="Segoe UI, DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#1f2933">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker></defs>
+  <style>.hd{font-weight:600;font-size:13px}.s{font-size:11.5px;fill:#4b5563}.ln{stroke:#374151;stroke-width:1.5;marker-end:url(#a)}.rt{stroke:#6b7280;stroke-width:1.3;stroke-dasharray:5 4;marker-end:url(#a)}.lf{stroke:#d1d5db;stroke-width:1.2;stroke-dasharray:3 4}</style>
+  <rect width="1100" height="560" fill="#fff"/>
+  <text x="24" y="34" font-size="20" font-weight="700">The life of one tap</text>
+  <text x="24" y="56" class="s">From a thumb on a phone to a dot on the projector. Latency (ms) is measured inside the API, from ASGI entry to the response (D-009).</text>
+
+  <g text-anchor="middle">
+    <rect x="30" y="76" width="120" height="40" rx="8" fill="#eef2ff" stroke="#6366f1"/><text x="90" y="101" class="hd">Phone</text>
+    <rect x="190" y="76" width="120" height="40" rx="8" fill="#fff7ed" stroke="#ea580c"/><text x="250" y="101" class="hd">ALB</text>
+    <rect x="350" y="76" width="120" height="40" rx="8" fill="#dbeafe" stroke="#2563eb"/><text x="410" y="101" class="hd">Traefik</text>
+    <rect x="510" y="76" width="140" height="40" rx="8" fill="#e0e7ff" stroke="#4f46e5"/><text x="580" y="101" class="hd">storm-api pod</text>
+    <rect x="700" y="76" width="120" height="40" rx="8" fill="#fee2e2" stroke="#dc2626"/><text x="760" y="101" class="hd">Redis</text>
+    <rect x="860" y="76" width="120" height="40" rx="8" fill="#dcfce7" stroke="#16a34a"/><text x="920" y="101" class="hd">storm-board</text>
+    <rect x="1000" y="76" width="90" height="40" rx="8" fill="#eef2ff" stroke="#6366f1"/><text x="1045" y="101" class="hd">Projector</text>
+  </g>
+  <line class="lf" x1="90" y1="116" x2="90" y2="540"/><line class="lf" x1="250" y1="116" x2="250" y2="540"/>
+  <line class="lf" x1="410" y1="116" x2="410" y2="540"/><line class="lf" x1="580" y1="116" x2="580" y2="540"/>
+  <line class="lf" x1="760" y1="116" x2="760" y2="540"/><line class="lf" x1="920" y1="116" x2="920" y2="540"/>
+  <line class="lf" x1="1045" y1="116" x2="1045" y2="540"/>
+
+  <line class="ln" x1="90" y1="150" x2="248" y2="150"/><text x="96" y="143" class="s">POST /api/fire {id} (score +1 shown at once)</text>
+  <line class="ln" x1="250" y1="178" x2="408" y2="178"/><text x="256" y="171" class="s">port 80 on a node</text>
+  <line class="ln" x1="410" y1="206" x2="578" y2="206"/><text x="416" y="199" class="s">/api/* to any API pod</text>
+  <rect x="566" y="214" width="28" height="150" fill="#c7d2fe"/>
+  <text x="602" y="236" class="s">clock starts (ASGI entry)</text>
+  <text x="602" y="254" class="s">rate limit: 12 taps/s</text>
+  <text x="602" y="272" class="s">burn 50 ms of CPU (×5 with power-up)</text>
+  <line class="ln" x1="594" y1="300" x2="758" y2="300"/><text x="604" y="294" class="s">one pipeline: INCR score, PUBLISH event</text>
+  <line class="rt" x1="760" y1="320" x2="596" y2="320"/>
+  <text x="602" y="352" class="s">clock stops: ms goes into the event</text>
+  <line class="rt" x1="566" y1="384" x2="92" y2="384"/><text x="300" y="378" class="s">200 {score, heavy, ms}  (the phone keeps or takes back its +1)</text>
+
+  <line class="ln" x1="760" y1="412" x2="918" y2="412"/><text x="766" y="405" class="s">storm:events</text>
+  <rect x="906" y="420" width="28" height="70" fill="#bbf7d0"/>
+  <text x="790" y="444" class="s" text-anchor="start">p95 over the last 10 s;</text>
+  <text x="790" y="460" class="s">breach counter; snapshot</text>
+  <line class="ln" x1="934" y1="500" x2="1043" y2="500"/><text x="940" y="494" class="s">SSE, every 250 ms</text>
+  <text x="954" y="528" class="s">a dot flies into the pod box</text>
+</svg>

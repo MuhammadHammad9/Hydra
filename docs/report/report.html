@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tap Storm: Crowd-Powered Autoscaling on AWS</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+  :root { --ink:#1f2933; --muted:#52606d; --rule:#d9e2ec; --accent:#c2410c; --soft:#f5f7fa; }
+  html { font-family: "Georgia", "Times New Roman", serif; color: var(--ink); font-size: 10.6pt; line-height: 1.55; }
+  body { margin: 0 auto; max-width: 820px; padding: 0 10px; }
+  h1, h2, h3, h4, .cover, table, figcaption, .meta, .kpi { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  h2 { font-size: 16pt; margin: 30px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 12pt; margin: 20px 0 6px; break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 0 0 9px; text-align: justify; hyphens: auto; }
+  ul, ol { margin: 0 0 10px 0; padding-left: 22px; }
+  li { margin-bottom: 3px; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.2pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, monospace; font-size: 8.4pt; background: var(--soft); border: 1px solid var(--rule); padding: 10px; white-space: pre-wrap; break-inside: avoid; line-height: 1.35; }
+  figure { margin: 14px 0 18px; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; border: 1px solid var(--rule); }
+  figure.wide img { width: 100%; }
+  figure.pair { display: flex; gap: 12px; justify-content: center; align-items: flex-start; }
+  figure.pair div { flex: 1; }
+  figure.phone img { max-height: 470px; }
+  figcaption { font-size: 8.8pt; color: var(--muted); margin-top: 5px; text-align: left; }
+  figcaption b { color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 8.9pt; break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--rule); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; border-bottom: 1.5px solid #9aa5b1; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .ok { color: #15803d; font-weight: 600; }
+  .part { color: #b45309; font-weight: 600; }
+  .no { color: #b91c1c; font-weight: 600; }
+  .note { border-left: 3px solid var(--accent); background: #fff7ed; padding: 8px 12px; margin: 10px 0 14px; font-size: 9.8pt; break-inside: avoid; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 16px; break-inside: avoid; }
+  .kpi { border: 1px solid var(--rule); border-top: 3px solid var(--accent); padding: 8px 10px; }
+  .kpi b { display: block; font-size: 17pt; line-height: 1.15; }
+  .kpi span { font-size: 8.4pt; color: var(--muted); }
+  .cover { min-height: 250mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; padding-top: 30mm; }
+  .cover h1 { font-size: 34pt; line-height: 1.05; margin: 0 0 10px; letter-spacing: -0.5px; }
+  .cover .sub { font-size: 14pt; color: var(--muted); margin-bottom: 28px; }
+  .cover .bar { height: 6px; width: 90px; background: var(--accent); margin-bottom: 26px; }
+  .cover table { width: auto; font-size: 10.5pt; }
+  .cover td { border: none; padding: 3px 18px 3px 0; }
+  .cover td:first-child { color: var(--muted); }
+  .toc { break-after: page; }
+  .toc ol { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.9; }
+  .pb { break-before: page; }
+  @media screen { body { padding: 30px 20px 80px; } .cover { min-height: auto; padding-top: 10px; margin-bottom: 40px; } }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="bar"></div>
+    <h1>Tap Storm</h1>
+    <div class="sub">A crowd-powered autoscaling game on AWS<br>Project report, CE408L Cloud Computing Lab</div>
+    <p style="max-width:560px;text-align:left">The audience scans a QR code and holds a button on their phones. Every tap is a real request that costs a Kubernetes pod 50 ms of CPU. The players try to keep the cloud slow; the cloud scales out to stop them, first by adding pods and then by adding machines. A projector shows the whole fight as it happens.</p>
+  </div>
+  <table>
+    <tr><td>Students</td><td>Muhammad Hammad, Ahmad Murtaza</td></tr>
+    <tr><td>Roll numbers</td><td>_______________ , _______________</td></tr>
+    <tr><td>Course</td><td>CE408L Cloud Computing Lab</td></tr>
+    <tr><td>Submitted</td><td>21 December 2026</td></tr>
+    <tr><td>Repository</td><td>github.com/MuhammadHammad9/Hydra (branch <code>main</code>)</td></tr>
+    <tr><td>Region and stack</td><td>AWS us-east-1; k3s on EC2, built with Terraform</td></tr>
+  </table>
+</section>
+
+<section class="toc">
+  <h2>Contents</h2>
+  <ol>
+    <li>Summary</li>
+    <li>The problem and our objectives</li>
+    <li>How the game works</li>
+    <li>Architecture</li>
+    <li>Infrastructure as code</li>
+    <li>Kubernetes layer</li>
+    <li>The application</li>
+    <li>Monitoring and self-healing</li>
+    <li>Security</li>
+    <li>Testing approach</li>
+    <li>Results on AWS</li>
+    <li>Problems we hit and how we solved them</li>
+    <li>Cost</li>
+    <li>Limitations and future work</li>
+    <li>Conclusion</li>
+    <li>Appendix A: live deployment evidence</li>
+    <li>Appendix B: how to run the project</li>
+    <li>Appendix C: design decisions</li>
+  </ol>
+</section>
+
+<h2>1. Summary</h2>
+<p>Autoscaling is easy to describe and hard to watch. A slide can say that a Horizontal Pod Autoscaler adds pods when CPU rises, but nobody in the room feels the delay between the load arriving and new capacity becoming useful. We wanted to turn that delay into something the class could play against.</p>
+<p>Tap Storm is a game with two teams: the audience and the cloud. Phones send real HTTP requests to a FastAPI service running in a k3s cluster on EC2. Each request burns 50 ms of CPU, so a room full of people holding the fire button produces genuine load. The players win if the server-side 95th-percentile latency stays at or above 500 ms for 40 seconds in a row during a 60-second battle. The cloud wins if it scales fast enough to break that streak. Two scaling loops are visible on the projector: pods (seconds) and worker machines (minutes).</p>
+<p>The full stack is described in Terraform and Kubernetes manifests and can be rebuilt from nothing in under ten minutes. For this report we destroyed it and rebuilt it, deployed the final images, and played a round on the rebuilt stack. That round, the screenshots and the AWS graphs in this report all come from that run on 21 December 2026.</p>
+
+<div class="kpis">
+  <div class="kpi"><b>42</b><span>AWS resources from one <code>terraform apply</code> (3 minutes)</span></div>
+  <div class="kpi"><b>2 → 20</b><span>API pods in the 10-minute finale, on 1 → 4 nodes</span></div>
+  <div class="kpi"><b>12.8 s</b><span>to replace a deleted pod in the middle of a round</span></div>
+  <div class="kpi"><b>334</b><span>automated tests, plus platform tests run on AWS</span></div>
+</div>
+
+<h2>2. The problem and our objectives</h2>
+<p>Cloud courses usually show elasticity with a load-testing tool and a graph drawn afterwards. That proves the system scaled, but it hides the two things that matter most in practice: scaling is not instant, and the layers scale at very different speeds. A pod can be ready in under a minute. A new virtual machine has to boot, install Kubernetes and join the cluster, which takes several minutes. Any burst shorter than the slowest loop has to be absorbed by capacity that already exists.</p>
+<p>We set seven goals at the start. Table 1 lists them with what we achieved.</p>
+
+<table>
+  <tr><th>Goal</th><th>How we measure it</th><th>Result</th></tr>
+  <tr><td>G1 Easy to understand</td><td>A first-time player scans and fires within 30 s</td><td class="part">Played by us and our test players; a formal cold test with strangers is still to do</td></tr>
+  <tr><td>G2 The cloud reacts visibly</td><td>Pods go from 2 to at least 6 within 90 s</td><td class="ok">Met: 2 to 6 pods 44 s after Start (round 38), 8 pods in the redeploy round</td></tr>
+  <tr><td>G3 A close game</td><td>Each side can win under the right load</td><td class="ok">Met: cloud 3 of 3 without power-ups, players 4 of 4 with them</td></tr>
+  <tr><td>G4 Both loops on screen</td><td>Pods scale, pods go Pending, a new worker joins</td><td class="ok">Met: 9 Pending pods, 2 new workers, 20 pods on 4 nodes</td></tr>
+  <tr><td>G5 Security shown live</td><td>S3 least privilege, Redis isolation, protected admin</td><td class="ok">All three passed on AWS; filming for the video is left</td></tr>
+  <tr><td>G6 Reproducible</td><td>Rebuild from the code alone</td><td class="ok">Destroyed and rebuilt for this report: 42 resources in 180 s</td></tr>
+  <tr><td>G7 Cheap</td><td>Under 15 USD per day; nothing left running</td><td class="ok">About 0.10 USD per hour (estimate); every destroy ended with empty resource lists</td></tr>
+</table>
+<p style="font-size:9pt;color:var(--muted)">Table 1. Objectives and outcomes.</p>
+
+<h2>3. How the game works</h2>
+<p>A round has four phases. In <b>LOBBY</b> the projector shows a large QR code and a wall of names as people join. The admin presses Start. <b>WARMUP</b> lasts 15 seconds: players can fire, but nothing counts yet, which gives the room time to settle. <b>BATTLE</b> lasts 60 seconds. During the battle the board computes the 95th-percentile latency of all taps in the last 10 seconds, every 250 ms. While it stays at or above 500 ms a breach counter grows; if it falls below 500 ms the counter resets to zero. If the counter reaches 40 seconds, the players win at once. If the battle ends without that, the cloud wins. <b>OVER</b> shows the winner, the podium and four awards.</p>
+<p>Each player has one power-up per round. For ten seconds their taps cost five times as much CPU and score five points instead of one. Timing the power-ups together is the main tactic, and it is also the hardest case for the autoscaler because the load jumps at once.</p>
+<p>We used labeled bots throughout development and in the finale. Every bot appears as <code>BOT-…</code> on every screen, and the admin can add between 0 and 250 of them from the console so a round can start even with few people in the room. A human always beats a bot for an award.</p>
+
+<figure class="pair phone">
+  <div><img src="figures/shot-phone-join.png" alt="Phone in the lobby"><figcaption><b>Figure 1.</b> Phone in the lobby on the live stack: the player's colour, the number of players, the rule in one line and a QR code to invite a friend.</figcaption></div>
+  <div><img src="figures/shot-phone-battle.png" alt="Phone during the battle"><figcaption><b>Figure 2.</b> Phone during the battle. The fire button counts a tap the moment it is pressed and takes it back if the server refuses it.</figcaption></div>
+  <div><img src="figures/shot-phone-over.png" alt="Phone after the round"><figcaption><b>Figure 3.</b> Result card: rank, points, badges, the podium and the awards.</figcaption></div>
+</figure>
+
+<h2 class="pb">4. Architecture</h2>
+<p>Figure 4 shows what runs in AWS. All public traffic enters through an Application Load Balancer on port 80. The ALB forwards to port 80 on every node, where the k3s service load balancer hands the request to Traefik, the ingress controller that ships with k3s. Traefik sends <code>/api/*</code> to the API service and everything else to the board.</p>
+
+<figure class="wide"><img src="figures/architecture.png" alt="Deployed architecture"><figcaption><b>Figure 4.</b> Deployed architecture. One t3.small server runs the Kubernetes control plane, the board and Redis. Worker machines come from an Auto Scaling Group with a minimum of one and a maximum of three. The S3 bucket stores round results; a Lambda function reacts to each new file and updates a season leaderboard.</figcaption></figure>
+
+<h3>4.1 Why these choices</h3>
+<p><b>k3s on EC2 instead of EKS.</b> EKS charges for the control plane by the hour, and it hides the parts we wanted to show. With k3s we install Kubernetes ourselves from a user-data script, the worker nodes come from a normal EC2 Auto Scaling Group, and a new node joining the cluster is something we can time. The trade-off is a single control plane: if the server dies, the game stops. For a 75-second classroom game we accepted that and say so in the limitations.</p>
+<p><b>Public subnets and no NAT gateway.</b> A NAT gateway costs more per hour than both of our instances together. Nodes have public addresses, but security groups only accept port 80 from the load balancer, and SSH and the Kubernetes API only from two administrator /32 addresses.</p>
+<p><b>Plain HTTP.</b> We have no domain, and a certificate would not change anything the game demonstrates. The admin login therefore must only be used on a network we trust. This is written into the runbook.</p>
+<p><b>One Redis pod, no persistence.</b> Redis holds players, scores and a pub/sub channel. A round lasts 75 seconds; losing it to a Redis restart is acceptable, and the board shows a banner when Redis is unreachable.</p>
+<p><b>Latency measured inside the API.</b> The latency that decides the game is measured by an ASGI middleware, from the moment the request enters the Python process to the moment the response is ready. Measuring at the phone would mostly measure the players' mobile networks; our own round trip from Pakistan to us-east-1 is about 380 ms before any work is done.</p>
+
+<figure class="wide"><img src="figures/block.png" alt="Block diagram"><figcaption><b>Figure 5.</b> Block diagram. Clients on the left, the network edge, the two services, and the state and platform parts they depend on.</figcaption></figure>
+
+<figure class="wide"><img src="figures/tap-sequence.png" alt="Sequence of one tap"><figcaption><b>Figure 6.</b> The path of one tap. The API writes the score and publishes one event in a single Redis pipeline; the board turns the stream of events into the p95 value, the breach counter and the dots on the projector.</figcaption></figure>
+
+<h2>5. Infrastructure as code</h2>
+<p>All AWS resources live in one Terraform root module in <code>infra/</code> (about 940 lines). One apply creates 42 resources; one destroy removes them. The main groups are:</p>
+<table>
+  <tr><th>Area</th><th>Resources</th><th>Notes</th></tr>
+  <tr><td>Network</td><td>VPC 10.20.0.0/16, 2 public subnets, internet gateway, route table</td><td>Subnets are placed in zones that actually offer the instance type, found by a lookup</td></tr>
+  <tr><td>Edge</td><td>ALB, target group, listener, server attachment</td><td>Health check <code>/api/health</code>; idle timeout 120 s so the projector stream stays open</td></tr>
+  <tr><td>Compute</td><td>k3s server instance, launch template, Auto Scaling Group, target-tracking policy</td><td>Ubuntu 24.04, t3.small, IMDSv2 required, user data installs k3s and joins the cluster</td></tr>
+  <tr><td>Access</td><td>2 security groups, key pair, IAM role and instance profile</td><td>Node role may only <code>PutObject</code> on <code>results/*</code></td></tr>
+  <tr><td>Storage</td><td>S3 bucket, public access block, versioning, lifecycle rules</td><td>Round files move to Infrequent Access after 30 days and expire after 90</td></tr>
+  <tr><td>Serverless</td><td>Lambda function, role, policy, log group, permission, bucket notification</td><td>Builds <code>season/season.json</code> from every saved round</td></tr>
+  <tr><td>Monitoring</td><td>CloudWatch dashboard, 4 alarms, SNS topic and e-mail subscription</td><td>The <code>asg-scaled-out</code> alarm marks the moment the second loop fires</td></tr>
+</table>
+<p>Two variables are passed only on the command line and never committed: the second administrator address and the alert e-mail. A pre-commit hook and <code>scripts/check_secrets.sh</code> refuse to commit key files, Terraform state, variable files or kubeconfigs.</p>
+
+<h2>6. Kubernetes layer</h2>
+<p>The manifests in <code>k8s/</code> are about 510 lines. They are checked against the Kubernetes 1.31 schema in strict mode and by our own static tests (for example, that the API Deployment has no <code>replicas</code> field, so only the autoscaler sets the count).</p>
+<table>
+  <tr><th>Object</th><th>What it does</th></tr>
+  <tr><td><code>storm-api</code> Deployment + HPA</td><td>Requests 250m CPU, limit 500m. The HPA keeps average CPU at 50 % of the request with 2 to 10 pods (20 in the finale). It may double the pods every 15 s and waits 60 s before scaling down.</td></tr>
+  <tr><td><code>storm-board</code> Deployment</td><td>Exactly one pod, pinned to the server node together with Redis so that losing a worker does not lose the round.</td></tr>
+  <tr><td><code>storm-bots</code> Deployment</td><td>Runs the admin's bots. It cannot read Redis or the Kubernetes API, and only the board may reach it.</td></tr>
+  <tr><td><code>server-reserve</code></td><td>A pause container that reserves 400m CPU and 800 MiB on the server, so the scheduler leaves room for the control plane (Section 12).</td></tr>
+  <tr><td>Probes</td><td>Readiness every 5 s with 3 failures allowed, liveness every 10 s with 6 allowed. They are deliberately tolerant: a busy pod is slow, not broken.</td></tr>
+  <tr><td>Security context</td><td>Every container runs as uid 10001, non-root, with a read-only root file system, no privilege escalation and all Linux capabilities dropped.</td></tr>
+  <tr><td>RBAC</td><td>Only the board has a service account with rights: read pods and the HPA in its namespace, and read nodes. API pods mount no token at all.</td></tr>
+  <tr><td>NetworkPolicy</td><td>Redis accepts connections only from pods labelled <code>storm-api</code> or <code>storm-board</code>.</td></tr>
+  <tr><td>Traefik setting</td><td>A k3s <code>HelmChartConfig</code> makes Traefik trust <code>X-Forwarded-For</code> only from private addresses, so the board sees each visitor's real address (Section 12).</td></tr>
+</table>
+
+<h2>7. The application</h2>
+<h3>7.1 storm-api</h3>
+<p>The API is a FastAPI service with four endpoints: join, fire, power and health. <code>POST /api/fire</code> is a plain function that runs in the thread pool. It checks the rate limit (12 taps per second per player, a fixed window in Redis), burns 50 ms of CPU and then, in one Redis pipeline, adds to the score and publishes an event with the measured latency. It never logs a tap, because one log line per request at this volume would cost more than the game itself.</p>
+<p>The CPU burn is measured with <code>time.thread_time()</code>, so a tap costs 50 ms of CPU however busy the machine is. Our first version did pure Python arithmetic, which holds Python's global interpreter lock; under load the health check queued behind forty busy threads for up to 700 ms. We changed the inner loop to SHA-256 hashing of a 64 KB buffer, which releases the lock, and health answers dropped to between 3 and 21 ms in the same test.</p>
+
+<h3>7.2 storm-board</h3>
+<p>The board is the referee and the projector. It subscribes to the Redis event channel, keeps the last 10 seconds of latencies, and runs the rules engine with an injectable clock so the rules can be tested without waiting. Every 2 seconds it reads pods, the HPA and nodes from the Kubernetes API. Four times a second it builds a snapshot of under 8 KB and streams it to the projector as server-sent events, compressed with gzip. Phones do not hold a stream open; they poll a small <code>/lite</code> endpoint every one or two seconds.</p>
+<p>The board also holds the admin side: a password login (PBKDF2-SHA256, 600,000 rounds), a signed session cookie, CSRF tokens on every action, and a lockout after five failed attempts from one visitor. From the console the admin can start and reset rounds, lock joining, remove a player, post an announcement, add bots and save the round to S3.</p>
+
+<figure class="wide"><img src="figures/shot-board-battle2.png" alt="Projector during the battle"><figcaption><b>Figure 7.</b> Projector during the battle on the rebuilt stack. Eight API pods are spread over the worker and the server, the breach counter stands at 35 of 40 seconds, p95 is 2,303 ms, and the banner announces that the cloud has just scaled to eight ready pods. Each dot is a real tap flying into the pod that served it.</figcaption></figure>
+
+<figure class="wide"><img src="figures/shot-admin-battle.png" alt="Admin console"><figcaption><b>Figure 8.</b> Admin console during the same round: live numbers, round controls, the bot panel, the player list with Remove buttons and the join QR code.</figcaption></figure>
+
+<h3>7.3 Season leaderboard (serverless)</h3>
+<p>When the admin saves a round, the board writes <code>results/round-&lt;id&gt;-&lt;time&gt;.json</code> to S3 using the node's instance role. S3 triggers a Lambda function that reads the file and updates <code>season/season.json</code>: rounds played, wins per side, records and the best scores. The two roles show least privilege inside one bucket: the nodes can only write <code>results/</code>, the function can only write <code>season/</code>. The function remembers the last 200 files, so a repeated event is not counted twice. On the rebuilt stack, saving round 1 created the season file with one round and one win for the players.</p>
+
+<figure class="pair">
+  <div><img src="figures/shot-board-over.png" alt="Round summary"><figcaption><b>Figure 9.</b> Round summary on the projector: players win round 1 with 1,963 taps, a peak of 8 pods and 49 requests per second.</figcaption></div>
+</figure>
+
+<h2>8. Monitoring and self-healing</h2>
+<p>We watch the system at two levels. Inside Kubernetes, the board itself is the dashboard: it shows pods by state (ready, starting, Pending, terminating), nodes, the HPA's current and desired counts, and a degraded banner if Redis or the Kubernetes API cannot be reached. Outside, CloudWatch shows the cloud's own view. Figures 10 and 11 were rendered by CloudWatch from the rebuilt stack during the round in Figure 7.</p>
+
+<figure class="pair">
+  <div><img src="figures/aws-alb-requests.png" alt="ALB requests"><figcaption><b>Figure 10.</b> ALB requests per minute. The bots send their taps from inside the cluster, so this graph shows phone and projector traffic only. No target 5XX errors were recorded.</figcaption></div>
+  <div><img src="figures/aws-cpu.png" alt="Worker CPU"><figcaption><b>Figure 11.</b> Average worker CPU during the round, against the Auto Scaling target of 60 %.</figcaption></div>
+</figure>
+
+<p>Four alarms send e-mail through SNS: <code>asg-scaled-out</code> (more than one worker in service), <code>alb-unhealthy-hosts</code>, <code>target-5xx</code> and <code>season-errors</code>. The first one is useful as evidence because it timestamps the moment the second scaling loop fires.</p>
+<p>We also taught the board to measure self-healing. It remembers which nodes and pods were healthy on its previous read. When one disappears or turns not-ready, and capacity really dropped (a normal scale-down does not count), it opens an incident and records three times: when the target was last seen healthy, when the board first saw it unhealthy, and when capacity was back. From these it reports time to detect and time to recover, live on the projector and in the saved round file.</p>
+
+<figure class="wide"><img src="figures/fig-recovery.png" alt="Recovery times"><figcaption><b>Figure 12.</b> Recovery measured on AWS. A pod deleted mid-round was replaced in 12.8 s. A terminated worker was replaced and Ready within 86 s; the board counted 29.6 s from the moment Kubernetes marked the node NotReady. After a board restart the projector was back in 2.4 s.</figcaption></figure>
+
+<h2>9. Security</h2>
+<p>We treated security as something to demonstrate, not only to configure. Three checks are meant to be shown on camera, and all three passed on AWS:</p>
+<table>
+  <tr><th>Proof</th><th>What we ran</th><th>Result</th></tr>
+  <tr><td>S3 least privilege</td><td>From a node, try to list the bucket, then save a round</td><td class="ok"><code>AccessDenied</code> on list; save works</td></tr>
+  <tr><td>Redis isolation</td><td>Connect to Redis from a pod without the app label, then from an API pod</td><td class="ok">Refused; the API pod connects</td></tr>
+  <tr><td>Protected admin</td><td>Open <code>/board</code>, call <code>/host/start</code> with no login and with a wrong key, then wrong passwords</td><td class="ok">302 to login, 403, 403, then 401 four times and 429 on the fifth failure; a forged <code>X-Forwarded-For</code> is still 429</td></tr>
+</table>
+<p>Supporting checks also passed on AWS: only the two administrator /32 addresses reach ports 22 and 6443; IMDSv2 is required on every instance with a hop limit of 2; containers run as uid 10001 with a read-only root; the API pods have no Kubernetes token; the bucket blocks all public access; and the only personal data stored is the name each player typed and a colour. Player names are always inserted with <code>textContent</code>, never as HTML. <code>pip-audit</code> reports no known vulnerabilities in either service's pinned dependencies.</p>
+
+<h2 class="pb">10. Testing approach</h2>
+<p>The repository has 334 automated tests, run with pytest against fakeredis for Redis and moto for S3, so they need no network. They are named after the test ids in our specification (for example <code>test_tc_a_08_rate_limit</code>), which makes it easy to check that every planned test exists. The rules engine and the percentile function were written test-first, and the percentile tests pin the awkward cases (5, 11, 21 and 31 samples) so a refactor cannot quietly change who wins.</p>
+<p>Static checks run alongside: ruff for lint and formatting, strict Kubernetes schema validation, <code>terraform fmt</code> and <code>validate</code>, a dependency audit, a secret scan, and a script that fails if any requirement, test case, risk or evidence item from the specification is not covered by a task in the plan. The browser pages were checked at phone sizes from 320×568 up and on a 1920×1080 projector, with no scrolling and text contrast of at least 4.5:1.</p>
+<p>Unit tests cannot show how the platform behaves, so the platform tests were run on AWS: scaling, Pending pods, node loss, pod loss, Redis and board restarts, the security proofs and the finale.</p>
+
+<h2>11. Results on AWS</h2>
+<h3>11.1 A full round on the rebuilt stack</h3>
+<p>For this report we destroyed the stack, rebuilt it with one <code>terraform apply</code> (42 resources in 180 seconds), deployed the final images and played a round with one person and ten admin bots. Before the round, 223 labeled taps sent through the load balancer all succeeded (median 375 ms from Pakistan). During the round the HPA went from 2 to 8 pods, p95 stayed above 500 ms for the full 40 seconds and the players won with 1,963 taps. Saving the round wrote it to S3 and the Lambda function created the season table.</p>
+
+<h3>11.2 One round in detail</h3>
+<figure class="wide"><img src="figures/fig-round.png" alt="Round 38 timeline"><figcaption><b>Figure 13.</b> Round 38 (saved to S3 on 21 December). The HPA asked for 6 pods 33 s after Start; the new pods were ready at 39 to 44 s, and p95 fell below 500 ms at 54 s. The cloud won because the breach never lasted 40 s.</figcaption></figure>
+<p>Figure 13 shows the core of the game in one picture. Latency rises as soon as the load starts, but the autoscaler only sees CPU through the metrics pipeline, so it reacts after about half a minute. New pods then need several more seconds to start and pass readiness. Everything the players achieve happens inside that gap.</p>
+
+<h3>11.3 Tuning the balance</h3>
+<p>Our first constants came from estimates and made the game far too easy for the players: with 12 bots they won 20 seconds into a 150-second battle. We tuned one variable at a time and started every round from two pods, after finding that rounds started too soon after the previous one were already scaled and so were not comparable. With the shorter 60-second battle, a breach limit of 40 seconds gave the balance in Figure 14: steady tapping loses to the autoscaler, and coordinated power-ups beat it.</p>
+<figure class="wide"><img src="figures/fig-balance.png" alt="Balance"><figcaption><b>Figure 14.</b> Outcomes after tuning, 5 bots at 8 taps per second, each round from 2 pods.</figcaption></figure>
+
+<h3>11.4 The finale: both loops</h3>
+<p>The finale raises the pod limit to 20 and the worker limit to 3, then runs 100 bots for ten minutes. Figure 15 shows the run. Within two minutes the existing nodes were full and nine pods were Pending. The Auto Scaling Group's CPU alarm launched a new worker 4.3 minutes in; it was Ready one minute later and the Pending pods started on it. A second worker followed, and the cluster ended with 20 pods on 4 nodes. No pod restarted, and server memory peaked at 82 %.</p>
+<figure class="wide"><img src="figures/fig-finale.png" alt="Finale"><figcaption><b>Figure 15.</b> Finale run 3: ready and Pending API pods (top), Ready nodes and server memory (bottom). Shaded: the ten minutes of load.</figcaption></figure>
+<figure class="wide"><img src="figures/loops.png" alt="Two loops"><figcaption><b>Figure 16.</b> The two loops side by side, with the times we measured.</figcaption></figure>
+<p>Of 39,043 bot taps in that run, 103 failed on the client side, all of them 30-second timeouts or drops on our laptop's connection; Traefik recorded no 500, 502 or 504 answers for taps. Scale-in was slower than we expected: pods were back to two 3.5 minutes after the load stopped, but the extra workers were only removed after 18 and 19 minutes.</p>
+
+<h3>11.5 Measurements</h3>
+<table>
+  <tr><th>What</th><th class="n">Value</th><th>How</th></tr>
+  <tr><td>Terraform rebuild</td><td class="n">180 s, 42 resources</td><td><code>terraform apply</code>, 21 Dec</td></tr>
+  <tr><td>Normal tap on an idle pod (p95, server side)</td><td class="n">99 ms</td><td>1 bot at 2 taps/s</td></tr>
+  <tr><td><code>/api/health</code> inside a busy pod</td><td class="n">median 41 ms, p99 181 ms</td><td>200 calls during a round</td></tr>
+  <tr><td>Start to first HPA decision</td><td class="n">33 s</td><td>round 38 timeline</td></tr>
+  <tr><td>Start to 6 ready pods</td><td class="n">44 s</td><td>round 38 timeline</td></tr>
+  <tr><td>Pending pods in the finale</td><td class="n">9</td><td>pod samples every 16 s</td></tr>
+  <tr><td>Load start to new worker Ready</td><td class="n">5.3 min</td><td>ASG activity and node age</td></tr>
+  <tr><td>Deleted pod replaced</td><td class="n">12.8 s</td><td>board incident timeline</td></tr>
+  <tr><td>Terminated worker: replacement Ready</td><td class="n">≤ 86 s</td><td>node list every 7 s</td></tr>
+  <tr><td>Projector snapshot age (median / worst)</td><td class="n">0.26 s / 0.77 s</td><td>285 snapshots after the gzip fix</td></tr>
+</table>
+
+<h2 class="pb">12. Problems we hit and how we solved them</h2>
+<p>Most of what we learned came from things that broke on the real stack. We wrote a decision record for each fix; these are the ones that changed the design.</p>
+<h4>The control plane ran out of memory in the first finale</h4>
+<p>After five minutes at full load the Kubernetes API and all three load-balancer targets stopped answering, and the server had to be rebooted. The node reported all of its 2 GiB as allocatable, so the scheduler had packed seven API pods next to k3s and Traefik. We added a placeholder pod that reserves 400m CPU and 800 MiB on the server. In the next finale server memory stayed at or below 82 % and the cluster ran to the end. The cleaner fix is a kubelet reservation in the k3s install, which needs a server rebuild.</p>
+<h4>502 errors under load</h4>
+<p>Traefik answered 502 to about 170 of 31,000 taps. Uvicorn closes an idle keep-alive connection after 5 seconds, while Traefik reuses idle connections for up to 90, so a tap could be sent on a connection the API had just closed. We raised the API's keep-alive to 120 s and added a 5-second pause before an API pod stops, so the router forgets it first. A retest of 3,200 taps, including a deleted pod, produced no 502.</p>
+<h4>Losing a worker stopped the whole game</h4>
+<p>Redis and the board had been scheduled onto the only worker. Kubernetes waits about five minutes before moving pods off a dead node, so terminating that worker would have ended the round. We pinned both to the server node, which was already a single point of failure. The next machine-loss test kept the round and all scores.</p>
+<h4>The projector lagged by up to 14 seconds</h4>
+<p>From Pakistan, snapshots sent four times a second piled up in the connection faster than the link could drain them: a median age of 1.55 s and a worst case of 13.9 s. Compressing the stream with gzip and flushing after every frame brought this to 0.26 s and 0.77 s.</p>
+<h4>The login lock behind the load balancer</h4>
+<p>The login limiter should lock one visitor after five wrong passwords. On AWS it took about ten, and it locked everyone on the same internal network path, the real admin included. Traefik was discarding the address the ALB had added and replacing it with an internal one. We configured Traefik to trust forwarded headers only from private addresses and changed the board to read the header from the right, skipping trusted hops. A client can still write anything into the header, but those entries sit to the left of the one the ALB adds and are never used. The lock now triggers on the fifth failure, and a forged header does not escape it.</p>
+<h4>Warm-up load decided the battle</h4>
+<p>At first the 10-second window carried warm-up latencies into the battle, so the breach counter could start before the battle had begun. Since then, the battle uses only taps that arrived after the battle started.</p>
+
+<h2>13. Cost</h2>
+<p>With one worker the stack costs about 0.10 USD per hour: two t3.small instances, the ALB, four public IPv4 addresses and two small disks in us-east-1. This is our estimate from list prices; the final figure will come from the AWS billing page. During the finale, with up to three workers, it rises to about 0.16 USD per hour. Lambda, SNS, CloudWatch alarms and S3 stay inside the free tier or cost cents. The stack existed only while we worked on it, and every session ended with <code>terraform destroy</code> and a check that no instance, load balancer, volume, address, bucket, function, alarm or role was left behind.</p>
+
+<h2>14. Limitations and future work</h2>
+<ul>
+  <li><b>One control plane.</b> If the k3s server fails, the game stops. A production design would use three servers or a managed control plane.</li>
+  <li><b>Plain HTTP.</b> The admin password crosses the network unencrypted. A domain and an ACM certificate on the ALB would fix this.</li>
+  <li><b>Health latency.</b> The health check's p99 inside a busy pod is 181 ms against our 50 ms target. No probe failed because of it, but the target was not met.</li>
+  <li><b>Node failure detection.</b> When a worker dies, taps routed to its pods hang for about 45 s until Kubernetes marks the node NotReady (50 s by default).</li>
+  <li><b>Slow scale-in.</b> Extra workers stayed for 18 to 19 minutes, longer than the 10 to 15 we expected. That is acceptable for cost here but worth tuning.</li>
+  <li><b>Unexplained 5XX.</b> In the last finale the ALB counted 67 target 5XX responses that Traefik did not record. We did not find the cause.</li>
+  <li><b>Phone score.</b> The phone shows the larger of its own count and the server's, so it can show a few points more than the leaderboard (237 against 225 in the round in Figure 3).</li>
+  <li><b>Instance metadata.</b> The k3s join token is in the user data, and pods can reach the metadata service because the hop limit is 2. An egress NetworkPolicy blocking 169.254.169.254 for API pods would close this.</li>
+  <li><b>Not yet done.</b> Ten rehearsal rounds with real people, a cold test with first-time players, the demo video and filming the security proofs.</li>
+</ul>
+
+<h2>15. Conclusion</h2>
+<p>We set out to make autoscaling something a room could feel, and the game does that: the crowd can win while the autoscaler is still deciding, and loses once the new pods arrive. Building it on real infrastructure taught us more than the scaling itself. The bugs that mattered all appeared only under real load on real machines: an out-of-memory control plane, a keep-alive timeout mismatch, a stateful pod on the wrong node, and an address header dropped by the ingress. Each one is now covered by a decision record, a test or a runbook step. The whole system is code, rebuilds in a few minutes, and was rebuilt from scratch for this report.</p>
+
+<h2 class="pb">Appendix A: live deployment evidence</h2>
+<p>Captured from the rebuilt stack after the round in Section 11.1. The bucket name and IP addresses are left out.</p>
+<pre id="ev"># Live stack, 21 Dec 2026 05:29 UTC
+
+## kubectl get nodes
+NAME                        STATUS   ROLE     VERSION        TYPE
+agent-i-06039c0ad6985ce87   Ready    &lt;none&gt;   v1.37.4+k3s1   k3s
+storm-server                Ready    true     v1.37.4+k3s1   k3s
+
+## kubectl -n storm get pods -o wide
+POD                               READY   RESTARTS   NODE                        IMAGE
+redis-6fc84cd7cf-zhmqx            true    0          storm-server                redis:7-alpine
+server-reserve-776bc6d55b-nwcw5   true    0          storm-server                rancher/mirrored-pause:3.6
+storm-api-67b878c597-2m6ml        true    0          storm-server                hammad420/storm-api:1.3
+storm-api-67b878c597-pg66v        true    0          agent-i-06039c0ad6985ce87   hammad420/storm-api:1.3
+storm-board-667755bc88-b4rf5      true    0          storm-server                hammad420/storm-board:1.3.6
+storm-bots-5586b9cc54-dcp4k       true    0          agent-i-06039c0ad6985ce87   hammad420/storm-board:1.3.6
+
+## kubectl -n storm get hpa
+NAME        REFERENCE              TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+storm-api   Deployment/storm-api   cpu: 1%/50%   2         10        2          12m
+
+## kubectl auth can-i (RBAC, TC-K-08)
+board can list pods: yes
+board can list horizontalpodautoscalers: yes
+board can delete pods: no
+board can get secrets: no
+
+## Terraform-managed resources
+  aws_autoscaling_group.agents
+  aws_autoscaling_policy.agents_cpu
+  aws_cloudwatch_dashboard.live
+  aws_cloudwatch_log_group.season
+  aws_cloudwatch_metric_alarm.alb_unhealthy
+  aws_cloudwatch_metric_alarm.asg_scaled_out
+  aws_cloudwatch_metric_alarm.season_errors
+  aws_cloudwatch_metric_alarm.target_5xx
+  aws_iam_instance_profile.nodes
+  aws_iam_role.nodes
+  aws_iam_role.season
+  aws_iam_role_policy.season
+  aws_iam_role_policy.write_results
+  aws_instance.server
+  aws_internet_gateway.igw
+  aws_key_pair.ssh
+  aws_lambda_function.season
+  aws_lambda_permission.season_s3
+  aws_launch_template.agent
+  aws_lb.main
+  aws_lb_listener.http
+  aws_lb_target_group.nodes
+  aws_lb_target_group_attachment.server
+  aws_route_table.public
+  aws_route_table_association.public x2
+  aws_s3_bucket.results
+  aws_s3_bucket_lifecycle_configuration.results
+  aws_s3_bucket_notification.season
+  aws_s3_bucket_public_access_block.results
+  aws_s3_bucket_versioning.results
+  aws_security_group.alb
+  aws_security_group.nodes
+  aws_sns_topic.alerts
+  aws_sns_topic_subscription.email
+  aws_subnet.public x2
+  aws_vpc.main
+  data.archive_file.season
+  data.aws_ami.ubuntu
+  data.aws_caller_identity.me
+  data.aws_ec2_instance_type_offerings.here
+  local_sensitive_file.private_key
+  random_id.suffix
+  random_password.k3s_token
+  tls_private_key.ssh
+  total: 46
+
+## EC2 instances
+  tapstorm-k3s-agent  t3.small  us-east-1a  IMDS=required  hop-limit=2
+  tapstorm-k3s-server  t3.small  us-east-1a  IMDS=required  hop-limit=2
+
+## Auto Scaling Group
+  min 1, desired 1, max 3, health check EC2
+
+## CloudWatch alarms
+  tapstorm-alb-unhealthy-hosts	OK
+  tapstorm-asg-scaled-out	OK
+  tapstorm-season-errors	OK
+  tapstorm-target-5xx	OK
+
+## Saved results in S3 (bucket name withheld)
+  results/round-1-1797830822.json (2702 bytes)
+  season/season.json (895 bytes)</pre>
+<figure class="pair">
+  <div><img src="figures/aws-alb-latency.png" alt="ALB latency"><figcaption><b>Figure A1.</b> ALB target response time, p95, rendered by CloudWatch.</figcaption></div>
+  <div><img src="figures/aws-healthy-hosts.png" alt="Healthy hosts"><figcaption><b>Figure A2.</b> Healthy and unhealthy targets behind the ALB. Both nodes stayed healthy.</figcaption></div>
+</figure>
+<figure class="wide"><img src="figures/shot-board-lobby.png" alt="Projector lobby"><figcaption><b>Figure A3.</b> Projector in the lobby: QR code and the wall of joined players.</figcaption></figure>
+<figure class="wide"><img src="figures/shot-admin-login.png" alt="Admin login"><figcaption><b>Figure A4.</b> Admin login. The projector, its stream and every host action are behind this page.</figcaption></figure>
+
+<h2>Appendix B: how to run the project</h2>
+<p><b>Locally.</b> Run <code>docker compose up --build</code>, then open <code>http://localhost:8080/play</code> on a phone-sized window and <code>http://localhost:8080/admin</code> for the console. Labeled bots: <code>python tools/bots.py --url http://localhost:8080 --bots 6 --duration 90</code>. Tests: <code>pytest -q</code>, or <code>bash scripts/verify.sh</code> for every local check.</p>
+<p><b>On AWS.</b> Follow <code>docs/ops/runbook.md</code>. In short: <code>terraform -chdir=infra apply</code>, fetch the kubeconfig with the command Terraform prints, apply <code>k8s/system/traefik-config.yaml</code>, create the <code>storm-secrets</code> Secret (a generated host key and the hash of your admin password), fill the image names and bucket into the manifests and apply them. When finished, run <code>terraform -chdir=infra destroy</code> and the empty-list checks in the runbook.</p>
+<table>
+  <tr><th>Folder</th><th>Contents</th></tr>
+  <tr><td><code>services/api</code></td><td>FastAPI API: join, fire, power, health</td></tr>
+  <tr><td><code>services/board</code></td><td>Rules engine, projector stream, admin, pages, bot driver</td></tr>
+  <tr><td><code>services/season</code></td><td>Lambda function for the season leaderboard</td></tr>
+  <tr><td><code>infra</code></td><td>Terraform for every AWS resource</td></tr>
+  <tr><td><code>k8s</code></td><td>Kubernetes manifests</td></tr>
+  <tr><td><code>tools</code></td><td>Bots, results graph, flash-sale simulator, tuning helper</td></tr>
+  <tr><td><code>docs</code></td><td>Specification, runbook, decision log, this report</td></tr>
+</table>
+
+<h2>Appendix C: design decisions</h2>
+<p>Every design choice is recorded in <code>decision.md</code> with the alternatives we considered and the consequences: 41 records were set before the build and 32 more were written while building and testing (D-042 to D-073). The ones that changed the system after it met AWS are D-050 (t3.small nodes), D-051 (CPU burn that releases the GIL), D-056 (admin login), D-060 (season Lambda), D-062 (CloudWatch dashboard and alarms), D-063 (incident timeline), D-067 (compressed stream), D-068 (40-second breach), D-069 (control-plane reserve), D-070 (keep-alive and pre-stop), D-071 (stateful pods on the server) and D-073 (visitor address behind the load balancer).</p>
+
+</body>
+</html>
