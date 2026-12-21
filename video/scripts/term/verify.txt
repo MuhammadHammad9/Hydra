@@ -1,0 +1,66 @@
+== python3 -I scripts/check_plan_coverage.py
+PRD ids found: 115 FR (87 Must, 25 Should, 3 Could), 41 NFR, 102 TC, 7 goals, 18 risks, 21 evidence items
+plan.md: 49 tasks (16 done, 0 skipped, 33 open)
+hours by milestone: M0 2, M1 4, M2 5, M3 21.5, M4 5.5, M5 3, M6 6, M7 2.5, M8 7, M9 5
+hours by student (shared tasks count for both): A 48.5, B 45; total task-hours 61.5
+FR coverage in plan.md: 115/115
+NFR coverage in plan.md: 41/41
+TC coverage in plan.md: 102/102
+Goal coverage in plan.md: 7/7
+Risk coverage in plan.md: 18/18
+Evidence coverage in plan.md: 21/21
+FR+NFR coverage in docs/features.md: 156/156
+plan coverage: COMPLETE
+== ruff check --exclude docs .
+All checks passed!
+== ruff format --check --exclude docs .
+71 files already formatted
+== pytest -q
+........................................................................ [ 21%]
+........................................................................ [ 43%]
+........................................................................ [ 64%]
+........................................................................ [ 86%]
+..............................................                           [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  E:\Cloud Project\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+services/board/tests/test_storm_board_service.py: 5 warnings
+services/season/tests/test_season.py: 74 warnings
+  E:\Cloud Project\.venv\Lib\site-packages\botocore\auth.py:424: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    datetime_now = datetime.datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+node --check services/board/static/admin.html -> ok
+node --check services/board/static/board.html -> ok
+node --check services/board/static/play.html -> ok
+== terraform -chdir=infra fmt -check
+== terraform -chdir=infra validate
+[32m[1mSuccess![0m The configuration is valid.
+[0m
+== kubernetes-validate --strict -k 1.31.0 k8s/00-namespace.yaml k8s/05-reserve.yaml k8s/10-redis.yaml k8s/20-api.yaml k8s/30-hpa.yaml k8s/40-board.yaml k8s/45-bots.yaml k8s/50-ingress.yaml k8s/60-networkpolicy.yaml
+INFO k8s/00-namespace.yaml passed for resource namespace/storm against version 1.31
+INFO k8s/05-reserve.yaml passed for resource deployment/server-reserve against version 1.31
+INFO k8s/10-redis.yaml passed for resource deployment/redis against version 1.31
+INFO k8s/10-redis.yaml passed for resource service/redis against version 1.31
+INFO k8s/20-api.yaml passed for resource deployment/storm-api against version 1.31
+INFO k8s/20-api.yaml passed for resource service/storm-api against version 1.31
+INFO k8s/30-hpa.yaml passed for resource horizontalpodautoscaler/storm-api against version 1.31
+INFO k8s/40-board.yaml passed for resource serviceaccount/storm-board against version 1.31
+INFO k8s/40-board.yaml passed for resource role/storm-board-reader against version 1.31
+INFO k8s/40-board.yaml passed for resource rolebinding/storm-board-reader against version 1.31
+INFO k8s/40-board.yaml passed for resource clusterrole/storm-board-nodes against version 1.31
+INFO k8s/40-board.yaml passed for resource clusterrolebinding/storm-board-nodes against version 1.31
+INFO k8s/40-board.yaml passed for resource deployment/storm-board against version 1.31
+INFO k8s/40-board.yaml passed for resource service/storm-board against version 1.31
+INFO k8s/45-bots.yaml passed for resource deployment/storm-bots against version 1.31
+INFO k8s/45-bots.yaml passed for resource service/storm-bots against version 1.31
+INFO k8s/45-bots.yaml passed for resource networkpolicy/bots-allow-board-only against version 1.31
+INFO k8s/50-ingress.yaml passed for resource ingress/storm against version 1.31
+INFO k8s/60-networkpolicy.yaml passed for resource networkpolicy/redis-allow-app-only against version 1.31
+note: placeholders still present in k8s/ (expected until deploy time, T-041)
+== bash scripts/check_secrets.sh
+check_secrets: OK
+verify: ALL EXECUTED CHECKS PASSED
+exit=0

@@ -1,0 +1,171 @@
+[
+ {
+  "cam": "phone",
+  "kind": "click",
+  "t": 2.506,
+  "x": 195,
+  "y": 304.5625,
+  "w": 390,
+  "h": 844,
+  "label": "Name field"
+ },
+ {
+  "cam": "phone",
+  "kind": "click",
+  "t": 4.21,
+  "x": 195,
+  "y": 399.953125,
+  "w": 390,
+  "h": 844,
+  "label": "Join the fight"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 7.328,
+  "x": 353.75,
+  "y": 449.765625,
+  "w": 1600,
+  "h": 900,
+  "label": "How many bots"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 8.243,
+  "x": 354.75,
+  "y": 449.765625,
+  "w": 1600,
+  "h": 900,
+  "label": "Set bots"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 10.934,
+  "x": 445.6328125,
+  "y": 696.546875,
+  "w": 1600,
+  "h": 900,
+  "label": "Announcement"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 16.735,
+  "x": 724.1328125,
+  "y": 696.546875,
+  "w": 1600,
+  "h": 900,
+  "label": "Send"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 20.91,
+  "x": 354.75,
+  "y": 269.375,
+  "w": 1600,
+  "h": 900,
+  "label": "Start round"
+ },
+ {
+  "cam": "all",
+  "kind": "roundStart",
+  "t": 21.136
+ },
+ {
+  "cam": "phone",
+  "kind": "holdStart",
+  "t": 23.24,
+  "x": 194.9921875,
+  "y": 387.5703125,
+  "w": 390,
+  "h": 844,
+  "label": "Hold to fire"
+ },
+ {
+  "cam": "phone",
+  "kind": "holdEnd",
+  "t": 47.506,
+  "x": 194.9921875,
+  "y": 387.5703125,
+  "w": 390,
+  "h": 844
+ },
+ {
+  "cam": "phone",
+  "kind": "click",
+  "t": 47.819,
+  "x": 195,
+  "y": 494.1875,
+  "w": 390,
+  "h": 844,
+  "label": "Power-up x5"
+ },
+ {
+  "cam": "phone",
+  "kind": "holdStart",
+  "t": 48.38,
+  "x": 194.9921875,
+  "y": 304.7890625,
+  "w": 390,
+  "h": 844,
+  "label": "Hold to fire"
+ },
+ {
+  "cam": "all",
+  "kind": "podDeleted",
+  "t": 58.995,
+  "label": "storm-api-67b878c597-x5x5f"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 74.758,
+  "x": 445.6328125,
+  "y": 696.546875,
+  "w": 1600,
+  "h": 900,
+  "label": "Announcement"
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 78.193,
+  "x": 724.1328125,
+  "y": 696.546875,
+  "w": 1600,
+  "h": 900,
+  "label": "Send"
+ },
+ {
+  "cam": "phone",
+  "kind": "holdEnd",
+  "t": 104.373,
+  "x": 194.9921875,
+  "y": 304.7890625,
+  "w": 390,
+  "h": 844
+ },
+ {
+  "cam": "all",
+  "kind": "roundOver",
+  "t": 104.414
+ },
+ {
+  "cam": "admin",
+  "kind": "click",
+  "t": 109.513,
+  "x": 354.75,
+  "y": 329.375,
+  "w": 1600,
+  "h": 900,
+  "label": "Save results to S3"
+ },
+ {
+  "cam": "all",
+  "kind": "stopped",
+  "t": 120.735
+ }
+]

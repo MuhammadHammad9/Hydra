@@ -1,0 +1,22 @@
+{
+ "apply": [
+  "random_id.suffix: Creation complete after 0s",
+  "local_sensitive_file.private_key: Creation complete after 0s",
+  "aws_cloudwatch_log_group.season[0]: Creation complete after 2s",
+  "aws_sns_topic.alerts: Creation complete after 4s",
+  "aws_cloudwatch_metric_alarm.season_errors[0]: Creation complete after 2s",
+  "aws_iam_role_policy.write_results[0]: Creation complete after 1s",
+  "aws_iam_instance_profile.nodes[0]: Creation complete after 8s",
+  "aws_internet_gateway.igw: Creation complete after 3s",
+  "aws_lambda_permission.season_s3[0]: Creation complete after 1s",
+  "aws_security_group.alb: Creation complete after 6s",
+  "aws_subnet.public[1]: Creation complete after 13s",
+  "aws_route_table_association.public[1]: Creation complete after 2s",
+  "aws_lb_target_group_attachment.server: Creation complete after 1s",
+  "aws_autoscaling_group.agents: Creation complete after 16s",
+  "aws_lb_listener.http: Creation complete after 2s",
+  "aws_cloudwatch_metric_alarm.alb_unhealthy: Creation complete after 3s"
+ ],
+ "applyDone": "Apply complete! Resources: 42 added, 0 changed, 0 destroyed.",
+ "applyCount": 42
+}
