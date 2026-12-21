@@ -8,4 +8,6 @@ RUN pip install --no-cache-dir --no-compile -r requirements.txt && python -m pip
 COPY app.py .
 USER 10001
 EXPOSE 8000
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+# Traefik keeps idle connections for 90 s; uvicorn would close them after 5 s and the next request on
+# such a connection got a 502 (D-070). So this side must outlive the router.
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--timeout-keep-alive", "120"]

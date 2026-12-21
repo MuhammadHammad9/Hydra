@@ -1,0 +1,36 @@
+# Keeps room for the k3s control plane on the server machine (D-069).
+# The scheduler does not count the memory and CPU of the k3s process itself (about 1 GiB), and k3s
+# sets no memory eviction limit. In the first finale 7 API pods filled the 2 GiB server and the
+# whole cluster stopped answering. This pod does nothing: its requests hold the space.
+# No probes: the pause program has no port and nothing depends on it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server-reserve
+  namespace: storm
+  labels: { app: server-reserve }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: server-reserve }
+  template:
+    metadata:
+      labels: { app: server-reserve }
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      containers:
+        - name: reserve
+          image: rancher/mirrored-pause:3.6   # already on every k3s node
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: { cpu: 400m, memory: 800Mi }
+            limits: { cpu: 400m, memory: 800Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65535
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

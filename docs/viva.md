@@ -40,7 +40,7 @@ The HPA works on CPU averaged over time, then needs time to start pods (the capa
 ### Q3. Why were some pods Pending?
 Each API pod requests 250m CPU. When the nodes' CPU is fully reserved the scheduler has nowhere to place new pods. Only a new machine fixes that, so Pending is the visible proof that pod scaling has a ceiling.
 - Evidence: E-07 (Pending pods screenshot), TC-L-06, `k8s/20-api.yaml` (requests 250m, limit 500m).
-- Status: **[M]** (ch 15.1 estimates about 3.6 vCPU usable on two 2-vCPU nodes; the nodes are `t3.small`, D-050). Pending pods seen: not measured yet (T-061).
+- Status: **[M]** (ch 15.1 estimates about 3.6 vCPU usable on two 2-vCPU nodes; the nodes are `t3.small`, D-050). Pending pods seen in the finale: 8 (2026-12-21, T-061).
 
 ### Q4. What is the difference between the HPA and the Auto Scaling Group?
 The HPA changes the number of pod replicas (target 50 percent CPU, 2 to 10 pods, D-012) and reacts in seconds. The ASG changes the number of EC2 workers (min 1, max 3 in `infra/main.tf`, target tracking at 60 percent CPU, D-013) and reacts in minutes. The first reads metrics-server; the second reads CloudWatch.
@@ -157,23 +157,23 @@ Copy from `plan.md` Measurements. Leave "not measured yet" until the row has a v
 | Terraform plan resource count (27; 24 with existing profile) | Terraform plan resource count | T-024 | not measured yet |
 | Apply to second node Ready | Time from `apply` to second node Ready | T-024 | not measured yet |
 | Cost rate with 1 worker | Cost rate with 1 worker | T-024 | not measured yet |
-| `/api/health` p99 under busy threads (target under 50 ms) | `/api/health` p99 while threads are busy | T-051 | not measured yet |
-| Normal tap on idle pod | Normal tap on an idle pod | T-051 | not measured yet |
+| `/api/health` p99 under busy threads (target under 50 ms) | `/api/health` p99 while threads are busy | T-051 | 181 ms (median 41 ms): target missed at p99 |
+| Normal tap on idle pod | Normal tap on an idle pod | T-051 | 99 ms (p95) |
 | Dot delay end to end | End-to-end dot delay | T-051 | not measured yet |
 | Board CPU with 100 SSE clients | Board CPU with 100 SSE clients | T-051 | not measured yet |
 | Start to first HPA scale-up | Time from start to first HPA scale-up | T-051 | not measured yet |
 | Start to new ready pod | Time from start to a new ready pod | T-051 | not measured yet |
 | Peak pods, Run A | Peak pods in Run A | T-060 | not measured yet |
 | p95 at 60 s, Run A | p95 at 60 s in Run A | T-060 | not measured yet |
-| Run B players won of 4 | Run B: players won of 4 runs | T-060 | not measured yet |
-| Final constants | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS | T-060 | not measured yet |
-| Pending pods in finale | Pending pods seen in the finale | T-061 | not measured yet |
-| New worker Ready | Time until new worker Ready | T-061 | not measured yet |
+| Run B players won of 4 | Run B: players won of 4 runs | T-060 | 3 of 4 |
+| Final constants | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS | T-060 | 50 / 5 / 500 / 40 |
+| Pending pods in finale | Pending pods seen in the finale | T-061 | 8 |
+| New worker Ready | Time until new worker Ready | T-061 | about 5.3 min from the first load (run 3); about 1 min from launch |
 | Worker scale-in time | Time until scale-in of the worker | T-061 | not measured yet |
-| Finale bot errors | Bot-side errors in the 10 minute finale | T-061 | not measured yet |
+| Finale bot errors | Bot-side errors in the 10 minute finale | T-061 | 103 of 39,043 in run 3, none answered 5xx by Traefik (run 2: 744, before D-070) |
 | ALB marks stopped worker unhealthy | ALB marks a stopped worker unhealthy after | T-062 | not measured yet |
-| ASG replaces worker | Time for ASG to replace a terminated worker | T-062 | not measured yet |
-| Pod replaced after deletion | Pod replaced after deletion | T-063 | not measured yet |
+| ASG replaces worker | Time for ASG to replace a terminated worker | T-062 | at most 86 s to Ready |
+| Pod replaced after deletion | Pod replaced after deletion | T-063 | 12.8 s |
 | Rehearsal wins (players / cloud of 10) | Rehearsal: rounds won | T-080 | not measured yet |
 | Rebuild from scratch | Rebuild from scratch | T-092 | not measured yet |
 | Total AWS cost | Total AWS cost for the project | T-092 | not measured yet |

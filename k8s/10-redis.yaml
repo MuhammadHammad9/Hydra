@@ -15,6 +15,9 @@ spec:
       labels: { app: redis }
     spec:
       automountServiceAccountToken: false
+      # On the server: losing a worker must not take the game state with it (D-071).
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
       containers:
         - name: redis
           image: redis:7-alpine

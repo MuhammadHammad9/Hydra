@@ -71,6 +71,9 @@ spec:
       labels: { app: storm-board }
     spec:
       serviceAccountName: storm-board
+      # On the server: losing a worker must not take the game state with it (D-071).
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
       containers:
         - name: board
           image: YOUR_DOCKERHUB_USER/storm-board:1.0   # <-- change to your image

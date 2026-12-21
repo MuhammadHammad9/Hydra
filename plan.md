@@ -17,8 +17,8 @@ Every requirement, test case, goal, risk and evidence item in the PRD is cited b
 ## Status
 
 - Current milestone: M0 to M4 offline work done and tested locally; next is push images, `terraform apply`, deploy (T-021 to T-024, T-041)
-- Current task: human approval for image push and apply; open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
-- Last updated: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; both merged to `main` on 2026-12-16 at the humans' request: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
+- Current task: T-061 clean finale run; then T-070 proof 3 and the human tasks (phones, rehearsal, video, report); open: which size measure counts for T-013 and T-038, one real phone for T-037, cold UI read for T-039
+- Last updated: 2026-12-21 (finale, recovery and security runs on AWS, D-069 to D-071). Before that: 2026-12-16 (T-044 admin login, admin controls and game layer on branch `claude/gracious-wozniak-mqbr94`, built on the bug-fix branch `claude/bug-free-prototype`; both merged to `main` on 2026-12-16 at the humans' request: D-051 to D-058; 203 tests, ruff, manifest validation, `terraform fmt -check` and `validate`, plan coverage and the secret scan pass; local stack and browser runs pass)
 - Open questions for the humans: Q-01 to Q-06 are settled (D-044, D-048, D-049). Still open: which image size measure counts for T-013 and T-038 (the board image is now 290 MB by `docker image inspect`).
 
 ## Roadmap at a glance
@@ -161,6 +161,7 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
   Requirements: FR-R-01, FR-R-02, FR-S-01, G5. Acceptance: the 17 tests in `services/season/tests` pass; `terraform validate` passes and a plan shows 6 to add for the season resources; after a targeted apply, Save to S3 on a finished round makes `season/season.json` appear within 10 s with `rounds` 1; the function log has one line per round and no player id; the role cannot write `results/` (an `aws s3 cp` with the function's policy simulated or `iam simulate-principal-policy` shows deny).
   Progress 2026-12-16: handler, 17 tests (pass), Terraform (log group, role, policy, function, permission, bucket notification) and lock file written; `terraform validate` passes; `terraform plan` read-only: 6 to add for the season resources. infra-checker: one blocking finding fixed (a prefix condition on `ListBucket` would have turned a missing season file into 403); code-reviewer: no blocking findings, should-fix items fixed (bad or old season files, a second save of one round, MVP rule, wins tally). Not applied; the new `hashicorp/archive` provider needs the humans' yes.
   Progress 2026-12-20: applied at the human's request: 6 added, 0 changed. `simulate-principal-policy`: `results/` denied, `season/` allowed. Re-copying saved round 4 in place fired the S3 event and season.json appeared in about 3 s; rounds 6, 7 and 10 were added by `aws lambda invoke`; a second invoke of the same rounds was not counted twice (rounds 4, cloud 3, players 1). Left: Save to S3 on a newly finished round.
+  Progress 2026-12-21: Save to S3 on a newly finished round (round 38) updated `season/season.json` 9 s later.
 
 - [ ] **T-046** (A, 1.5 h) [AWS] Live CloudWatch dashboard, alerts and results-bucket lifecycle (D-062; course alignment idea 2, monitoring)  
   Requirements: FR-I-06, FR-I-08, FR-R-01, NFR-CO-03, NFR-AV-02, G4, G6, R-05. Acceptance: `tools/tests/test_infra_static.py` passes; `terraform validate` passes; the targeted plan of runbook 8C shows `8 to add, 0 to change, 0 to destroy`; a test alarm (`set-alarm-state`) emails the operator; `asg-scaled-out` goes to ALARM in the finale and its time is in Measurements; after destroy the alarm, dashboard and topic lists are empty.
@@ -177,6 +178,7 @@ The files in `infra/` are reference drafts: parsed, never planned. Expect small 
 - [ ] **T-049** (B, 2 h) [AWS] Admin-controlled bots and instant taps (asked for by the human on 2026-12-20; D-065, D-066)
   Requirements: FR-T-02, FR-P-06, FR-P-09, FR-H-01, NFR-UX-01. Acceptance: the `test_d_065_*` tests pass; the admin sets, changes and removes bots from the console on AWS; a round is 15 s of warm-up and 60 s of battle; the phone's score moves at once on a press.
   Progress 2026-12-20: built, reviewed (no blocking findings) and deployed as board image 1.3.1 with the new `storm-bots` pod. Local Chrome run: score moved 4 ms after the press while the server took 1,127 ms. On AWS: 2 rounds with 5 admin bots, no failed taps. Projector lag found and fixed (D-067, image 1.3.2): snapshot age in play fell from 1.55 s median and 13.9 s worst to 0.26 s and 0.77 s.
+  Progress 2026-12-21: 50 admin bots in a round on AWS: 1,179 taps, 2 client timeouts, no 502 (board image 1.3.4).
 
 ### M4 Manifests and first deploy  (owner A, B pushes images, days 2-3)
 
@@ -213,6 +215,7 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Progress 2026-12-16 (round 2): phones plus 12 labeled bots `BOT-R2-NN` at 8 taps/s with power-ups, started at warm-up. p95 rose to about 2,000 ms within 15 s of warm-up; HPA 2 to 5 to 8 pods by the end of warm-up and 10 (the maximum) 10 s into battle; no Pending pods, still 2 nodes. Players won about 20 s into the battle. Bots: 10,181 taps, 0 errors, 0 429, client p95 1,735 ms. The game is far too easy for the players at this load, which T-060 tunes (one knob at a time). Logs: `evidence/T-050-round2-*.log`.
 - [ ] **T-051** (A+B, 1 h) [AWS] Record baseline numbers: time to first scale-up, peak pods, p95 at 60 s, tap cost, health latency, dot delay, board CPU with 100 SSE clients, ALB and SSE behaviour; RBAC proofs  
   Requirements: NFR-PF-01, NFR-PF-02, NFR-PF-04, NFR-PF-08, NFR-PF-10, FR-A-13, G2. Acceptance: TC-K-08 (four `auth can-i` answers) and TC-K-12 (no per-tap log lines in `kubectl logs`) pass; all numbers in Measurements. Evidence: E-17.
+  Progress 2026-12-21: TC-K-08 (yes, yes, no, no) and TC-K-12 (0 tap lines) pass. `/api/health` under load: median 41 ms, p99 181 ms inside a busy pod, so the 50 ms target is missed at p99; no probe failed because of it. Left: dot delay, board CPU with 100 streams (needs the host key).
 
 ### M6 Tuning and the two-loop finale  (owner A+B, day 4)
 
@@ -224,13 +227,16 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Requirements: FR-G-03, FR-G-04, FR-G-12, FR-K-05, G2, G3, R-02, R-03, R-10. Acceptance: TC-L-01, TC-L-02, TC-L-03, TC-L-05, TC-K-05, TC-K-06, TC-K-07 pass; final constants recorded and a decision superseding D-038 written; manifests match what was tested. Evidence: E-07, E-08, E-11.
   Progress 2026-12-16: first recorded set, ASG 1, constants of D-038 (`evidence/T-060-tune-set1.log`): Run A x3 all cloud; Run B x4 cloud 3, players 1. Not usable for the stopping rule: rounds 2 to 5 started with 8 to 10 pods still up from the round before (only rounds 1, 6 and 7 started at 2 pods: cloud, cloud, players). No constant changed. Next set: wait until the HPA is back at 2 pods before each Start, and fix the warm-up samples counting toward the breach first.
   Progress 2026-12-20: warm-up fix done (D-061: BATTLE p95 uses battle taps only), with the other accuracy fixes from the 2026-12-16 review (cost rate from ready nodes, warm-up countdown, live power-up values on the phone, kicked player off the lobby wall, `sse_load.py` sends the host key). 227 tests; not yet deployed (images 1.2 not built: Docker engine would not start).
-  Progress 2026-12-20 (later): tuned for the 15 s + 60 s round (D-066, D-068): `BREACH_SECONDS` 40; 5 admin bots, every round from 2 pods: no power-ups cloud 3 of 3, with power-ups players 3 of 4. Left: two power-ups at once (TC-L-05).
+  Progress 2026-12-20 (later): tuned for the 15 s + 60 s round (D-066, D-068): `BREACH_SECONDS` 40; 5 admin bots, every round from 2 pods: no power-ups cloud 3 of 3, with power-ups players 3 of 4. TC-L-05 run 2026-12-21: 3 bots at 10/s plus 2 bots that used their power-ups at the same second (round 38): cloud won, peak p95 4.8 s. Recheck after D-069 to D-071: cloud 3 of 3 without power-ups, players 4 of 4 with them.
 - [ ] **T-061** (A+B, 1.5 h) [AWS] Finale: raise ASG max and HPA max, 100 bots for 10 minutes, record Pending pods, the new machine and scale-in times  
   Requirements: FR-B-07, FR-B-08, FR-K-14, FR-T-07, NFR-PF-07, NFR-PF-09, G4, R-05. Acceptance: TC-L-06, TC-L-07, TC-L-08, TC-L-10 pass; timings recorded; ASG pinned back to 1 and stale nodes deleted. Evidence: E-09, E-10.
+  Progress 2026-12-21: finale run twice (`evidence/T-061-finale*.log`). Run 1: 14 pods, 6 Pending; after 5 minutes the server stopped answering and had to be rebooted (fixed by D-069). Run 2: 12 pods and 8 Pending (insufficient CPU), new worker Ready about 47 s after its launch and 400 s after the load began, 20 pods on 3 nodes, no pod restarts, `asg-scaled-out` in ALARM. TC-L-06 and TC-L-07 pass. Run 3 (2026-12-21, after D-069 to D-071, `evidence/T-061-finale3*.log`): 9 Pending; a new worker launched 4.3 min after the load began, Ready at 5.3 min; 19 to 20 pods on 4 nodes; server memory at most 82 percent; no pod restarts; of 39,043 bot taps 103 failed on the client (30 s timeout or the laptop link). Traefik counted no 500, 502 or 504 answers for taps; the ALB counted 67 target 5XX in that window, cause not found. Pods were back to 2 about 3.5 min after the load ended; the extra workers left after 18 and 19 min (TC-L-08 wants 10 to 15). In run 2 TC-L-10 failed: 744 of 30,955 bot taps failed, 171 of them on the server side (502, fixed by D-070), the rest with the laptop's internet link, which dropped during the run. Left: one clean 10 minute run from a steady network, and the natural scale-in time (TC-L-08).
 - [ ] **T-062** (A, 1 h) [AWS] Machine self-healing: terminate one worker, time the ALB reaction and the replacement  
   Requirements: FR-I-05, NFR-AV-02. Acceptance: TC-L-09 and TC-K-11 pass (ALB target unhealthy in about 20 s, game continues, ASG launches a replacement); times recorded.
-- [ ] **T-063** (A+B, 1 h) [AWS] Resilience runs: delete one API pod mid-round, restart Redis, restart the board  
+  Progress 2026-12-21: worker terminated during a round (`evidence/T-062-machine-loss.log`): the round went on to its end with scores intact; most taps hung for about 45 s; new worker Ready after at most 86 s and healthy in the ALB after at most 122 s. Board incident: detected in 2 s, healed in 29.6 s, counted from when Kubernetes marked the node NotReady. TC-L-09 passes. Left: the ALB showed the old target healthy until it was removed (30 to 37 s), so the 20 s of TC-K-11 was not seen.
+- [x] **T-063** (A+B, 1 h) [AWS] Resilience runs: delete one API pod mid-round, restart Redis, restart the board  
   Requirements: NFR-AV-01, NFR-AV-03, NFR-AV-04. Acceptance: TC-K-10 passes (no visible outage, new pod within 30 s); platform runs of TC-B-12 (board resubscribes within 1 s) and TC-U-16 (pages reconnect within 4 s) pass.
+  Done 2026-12-21: TC-K-10: pod deleted mid-round, detected in 3.1 s, healed in 12.8 s, no 502. TC-B-12: after a Redis restart the board was connected again within 4 s of the first error, and within about 1 s of each failure. TC-U-16: page back 2.4 s after a board restart.
 
 ### M7 Security proofs  (owner A, day 4)
 
@@ -240,8 +246,10 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
 
 - [ ] **T-070** (A, 1.5 h) [AWS] The three on-camera proofs: S3 least privilege, NetworkPolicy isolates Redis, protected host buttons  
   Requirements: FR-S-01, FR-S-02, FR-S-03, FR-I-09, FR-K-10, FR-H-06, G5, R-01. Acceptance: TC-S-01, TC-S-02, TC-S-03 pass (or the Learner Lab exception is stated on camera); commands run exactly as in PRD 16.4; clips or screenshots saved. Evidence: E-12, E-13, E-14.
+  Progress 2026-12-21: proof 1 (`AccessDenied` on list, saving works) and proof 2 (a foreign pod is refused by Redis, the API pod gets `True`) pass. Proof 3: `/board` 302 to `/admin`, `/host/start` 403 without a login and 403 with a wrong key; wrong passwords got 401 nine times, then 429 with `Retry-After` of about 15 minutes. That is later than the documented 5 because the limiter counts per path (D-072). Left: recording all three on camera.
 - [ ] **T-071** (A, 1 h) [AWS] Supporting security checks: secrets in Git, admin ports, container hardening, IMDSv2, public access block, data stored, dependency audit, XSS  
   Requirements: FR-S-04, FR-S-05, FR-S-06, FR-S-07, FR-S-08, FR-S-09, FR-S-10, NFR-SC-01, NFR-SC-02, NFR-SC-03, NFR-SC-04, NFR-SC-05, R-09. Acceptance: TC-S-04 to TC-S-10 pass or each exception is noted; the public surface is exactly ALB port 80 plus SSH and 6443 from one /32 (NFR-SC-05). Evidence: E-15, E-16.
+  Progress 2026-12-21: TC-S-05 (22 and 6443 only from the two admin /32, 80 only from the ALB), TC-S-06 (`10001 False`, read-only root, drop ALL), TC-S-07 (401 without a token, asked from a pod), TC-S-08 (four flags true), TC-S-09 (only the documented keys; names and colours only) pass; TC-S-04 and TC-S-10 run locally.
 
 ### M8 Rehearsal, video, viva, demo day  (owner A+B, days 4-5)
 
@@ -317,8 +325,8 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 | 2026-12-16 | Terraform plan resource count (expect 27 before D-060, 33 after, 41 with D-062; 31 with an existing profile) | 27 to add, 0 change, 0 destroy | `terraform plan`, us-east-1, not applied | T-024 |
 |  | Time from `apply` to second node Ready |  |  | T-024 |
 |  | Cost rate with 1 worker ($/h, expect about 0.10 for `t3.small`, D-053) |  |  | T-024 |
-|  | `/api/health` p99 while threads are busy (ms, target under 50) |  |  | T-051 |
-|  | Normal tap on an idle pod (ms, target 50 to 80) |  |  | T-051 |
+| 2026-12-21 | `/api/health` p99 while threads are busy (ms, target under 50) | 181 (median 41) | 200 calls inside an API pod during a round with 5 bots | T-051 |
+| 2026-12-21 | Normal tap on an idle pod (ms, target 50 to 80) | 99 (p95) | server-side tap p95 (field `p95` of `/lite`) with 1 bot at 2/s | T-051 |
 |  | End-to-end dot delay (s, target under 1.5) |  |  | T-051 |
 |  | Board CPU with 100 SSE clients (m, target under 300) |  |  | T-051 |
 | 2026-12-16 | Time from start to first HPA scale-up (s) | about 48 from Start (3 into BATTLE) | `kubectl describe hpa` events and 5 s `/lite` samples, 2 phones, round 1 | T-051 |
@@ -327,15 +335,16 @@ Fill in during M2, M5, M6, M7. Leave blank until measured.
 | 2026-12-16 | Peak API pods with 12 bots at 8/s (round 2, not Run A) | 10 (HPA max), no Pending, 2 nodes; players won about 20 s into battle | 5 s `/lite` and pod samples | T-050 |
 | 2026-12-16 | Peak API pods, first phone round (not Run A) | 6; peak p95 826 ms; cloud won | board totals and HPA events, 2 phones | T-050 |
 |  | p95 at 60 s in Run A (ms) |  |  | T-060 |
+| 2026-12-21 | Recheck after D-069 to D-071 (5 admin bots, every round from 2 pods) | cloud 3 of 3 without power-ups (longest breach 30, 33, 29 s); players 4 of 4 with them; 0 of 10,978 taps failed | admin console, rounds 2 to 8 | T-060 |
 | 2026-12-20 | Run B: players won of 4 runs | 3 of 4 | 5 admin bots at 8/s with one power-up each | T-060 |
 | 2026-12-20 | Final WORK_MS / HEAVY_MULT / THRESHOLD_MS / BREACH_SECONDS | 50 / 5 / 500 / 40 | 7 fair rounds on AWS, 5 admin bots at 8/s | T-060 |
-|  | Pending pods seen in the finale |  |  | T-061 |
-|  | Time until new worker Ready (s, expect 300 to 360) |  |  | T-061 |
-|  | Time until scale-in of the worker (min) |  |  | T-061 |
-|  | Bot-side errors in the 10 minute finale (target 0) |  |  | T-061 |
-|  | ALB marks a stopped worker unhealthy after (s, expect about 20) |  |  | T-062 |
-|  | Time for ASG to replace a terminated worker (s) |  |  | T-062 |
-|  | Pod replaced after deletion (s, target under 30) |  |  | T-063 |
+| 2026-12-21 | Pending pods seen in the finale | 8 | 100 bots, HPA max 20, D-069 in place | T-061 |
+| 2026-12-21 | Time until new worker Ready (s, expect 300 to 360) | about 400 from the first load; about 47 from launch | ASG activity and node age | T-061 |
+| 2026-12-21 | Time until scale-in of the worker (min) | 18 and 19 | ASG activity after the load ended | T-061 |
+| 2026-12-21 | Bot-side errors in the 10 minute finale (target 0) | 103 of 39,043 (run 3); 744 of 30,955 (run 2, before D-070) | bots.py totals; Traefik counters | T-061 |
+| 2026-12-21 | ALB marks a stopped worker unhealthy after (s, expect about 20) | not seen; target removed after 30 to 37 | target health every 7 s | T-062 |
+| 2026-12-21 | Time for ASG to replace a terminated worker (s) | at most 86 to Ready, at most 122 to healthy in the ALB | node list and target health every 7 s | T-062 |
+| 2026-12-21 | Pod replaced after deletion (s, target under 30) | 12.8 | board incident, 50 bots, mid-round | T-063 |
 |  | Rehearsal: rounds won by players / cloud (of 10) |  |  | T-080 |
 |  | Rebuild from scratch (min, target under 25) |  |  | T-092 |
 |  | Total AWS cost for the project ($, target under 15 per day) |  |  | T-092 |
@@ -418,3 +427,4 @@ Add or reorder tasks only with a line here and, if the scope changes, a decision
 - 2026-12-16: added T-045 (season Lambda, D-060) after the humans chose idea 1 of `docs/course-alignment.md`; placed after T-044.
 - 2026-12-20: added T-046 (dashboard and alerts, D-062), T-047 (incident timeline, D-063) and T-048 (flash-sale simulator, D-064), built in parallel while the stack waited (`docs/ideas-plan.md`); placed after T-045.
 - 2026-12-20: added T-049 (admin bots, instant taps, 15 s + 60 s rounds), asked for by the human; placed after T-048. `tools/tune_run.py` added for T-060.
+- 2026-12-21: no tasks added. Finale and recovery runs on AWS; D-069 to D-071 written and deployed (API 1.3, board and bots 1.3.4).

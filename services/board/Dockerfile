@@ -16,4 +16,6 @@ EXPOSE 8000
 # An open /events stream never ends by itself, so without a limit uvicorn waits for it forever on
 # SIGTERM and Kubernetes has to SIGKILL the pod after its grace period. 3 s, then the streams are
 # cancelled and the projector reconnects to the new pod (D-055).
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--timeout-graceful-shutdown", "3"]
+# Traefik keeps idle connections for 90 s; uvicorn would close them after 5 s and the next request on
+# such a connection got a 502 (D-070). So this side must outlive the router.
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log", "--timeout-graceful-shutdown", "3", "--timeout-keep-alive", "120"]

@@ -34,6 +34,7 @@ def test_tc_k_01_objects_exist_in_namespace_storm():
     kinds = {(d["kind"], d["metadata"]["name"]) for d in load_all()}
     for want in [
         ("Namespace", "storm"),
+        ("Deployment", "server-reserve"),
         ("Deployment", "redis"),
         ("Deployment", "storm-api"),
         ("Deployment", "storm-board"),
@@ -248,3 +249,29 @@ def test_board_and_api_share_the_tap_constants():
     api = env_of(container(find("Deployment", "storm-api")))
     for name in ("WORK_MS", "HEAVY_MULT"):
         assert board[name]["value"] == api[name]["value"], name
+
+
+def test_d_069_server_reserve_holds_room_for_the_control_plane():
+    d = find("Deployment", "server-reserve")
+    pod = d["spec"]["template"]["spec"]
+    c = container(d)
+    assert pod["nodeSelector"] == {"node-role.kubernetes.io/control-plane": "true"}
+    assert pod["automountServiceAccountToken"] is False
+    assert c["resources"]["requests"] == c["resources"]["limits"]
+    assert c["resources"]["requests"] == {"cpu": "400m", "memory": "800Mi"}
+    sc = c["securityContext"]
+    assert sc["runAsNonRoot"] and sc["readOnlyRootFilesystem"]
+    assert sc["capabilities"]["drop"] == ["ALL"] and sc["allowPrivilegeEscalation"] is False
+
+
+def test_d_070_api_pod_keeps_serving_while_the_router_drops_it():
+    d = find("Deployment", "storm-api")
+    pause = container(d)["lifecycle"]["preStop"]["sleep"]["seconds"]
+    assert pause >= 5
+    assert d["spec"]["template"]["spec"]["terminationGracePeriodSeconds"] > pause
+
+
+@pytest.mark.parametrize("name", ["redis", "storm-board"])
+def test_d_071_game_state_runs_on_the_server_not_on_a_worker(name):
+    pod = find("Deployment", name)["spec"]["template"]["spec"]
+    assert pod["nodeSelector"] == {"node-role.kubernetes.io/control-plane": "true"}

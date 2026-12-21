@@ -15,7 +15,7 @@ spec:
       labels: { app: storm-api }
     spec:
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 10
+      terminationGracePeriodSeconds: 15
       # Spread pods over both nodes, so the board shows two busy columns.
       topologySpreadConstraints:
         - maxSkew: 1
@@ -27,6 +27,10 @@ spec:
         - name: api
           image: YOUR_DOCKERHUB_USER/storm-api:1.0   # <-- change to your image
           imagePullPolicy: IfNotPresent
+          # Keep serving for 5 s after the pod is told to stop, until the router has dropped it (D-070).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
           ports:
             - containerPort: 8000
           env:

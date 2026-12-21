@@ -74,6 +74,10 @@ Decisions marked **Decided** are binding. Do not change behaviour that a Decided
 | D-066 | A round is 15 s of warm-up and 60 s of battle | Decided (balance tuned in D-068) |
 | D-067 | The live stream is compressed; the admin console gets one snapshot per second | Decided |
 | D-068 | Players win after 40 s of breach in a 60 s battle | Decided (supersedes `BREACH_SECONDS` of D-038) |
+| D-069 | A placeholder pod reserves room for the control plane on the server | Decided |
+| D-070 | Idle connections outlive the router, and API pods pause 5 s before they stop | Decided |
+| D-071 | Redis and the board run on the server node | Decided |
+| D-072 | Behind the ALB the login limiter counts per network path, not per visitor | Decided (known limit) |
 
 ## The rules
 
@@ -394,3 +398,35 @@ Sources:
 - **Consequence and trade-off.** The runs used 8 taps per second through the cluster's own ingress, not `tools/bots.py` at 10 per second. The two-power-ups-at-once case (TC-L-05) was not run for the short round. Ten or more steady players usually win; the first new pod came 26 to 42 s after Start, so luck still matters.
 - **Status.** Decided.
 - **Date and task.** 2026-12-20, T-060.
+
+### D-069 A placeholder pod reserves room for the control plane on the server
+- **Decision.** New manifest `k8s/05-reserve.yaml`: Deployment `server-reserve`, one pod of the pause image pinned to the server node, with requests and limits of 400m CPU and 800 MiB. It does nothing; its requests keep the scheduler from filling the server with API pods (5 instead of 7 fit). It has no probes: the pause program has no port and nothing depends on it.
+- **Alternatives considered.** k3s `--kubelet-arg=system-reserved` and an eviction limit: the cleaner way, but user data runs only at first boot, so it needs a rebuild of the server; do it with the next rebuild (T-092). A larger server (`c7i-flex.large`): about four times the price (D-050). Keeping API pods off the server: leaves too little room for the pod loop in a normal round.
+- **Why.** In the first finale (2026-12-20, 100 bots) the server ran k3s, Traefik and 7 API pods on 2 GiB. After 5 minutes the Kubernetes API and all three ALB targets stopped answering, and it did not recover when the load stopped; the server had to be rebooted. Lack of memory is the likely cause, not proven: no kernel log was saved. The node reports all of its memory as allocatable, so the scheduler did not know about the roughly 1 GiB k3s uses.
+- **Consequence and trade-off.** In the second finale the server stayed at 50 to 67 percent memory under load (74 percent just after) and the cluster ran to the end: 12 API pods on two nodes and 8 Pending, then 20 on three nodes, no restarts. The finale now starts with fewer running pods (12 instead of 14). A normal round still fits on two nodes: 10 ready pods were seen after D-071 too. The pod only limits how many pods are placed on the server; it does not cap what they use, so the kubelet settings above stay the full fix.
+- **Status.** Decided.
+- **Date and task.** 2026-12-21, T-061.
+
+### D-070 Idle connections outlive the router, and API pods pause 5 s before they stop
+- **Decision.** Both images run uvicorn with `--timeout-keep-alive 120`. The API pod has a `preStop` sleep of 5 s and a grace period of 15 s (was 10 s).
+- **Alternatives considered.** Retries in Traefik: a tap is a POST that burns CPU and adds a point, so repeating it is not safe. A shorter idle time in Traefik: needs a change to the packaged k3s chart.
+- **Why.** In the second finale Traefik answered 502 to 170 (plus 2 answers of 500 from the API itself) of about 31,000 requests to the API. uvicorn closes an idle connection after 5 s by default, while Traefik reuses idle connections for up to 90 s, so a tap sent on a connection that had just been closed failed. A pod removed by the HPA could fail the same way while the router still knew it.
+- **Consequence and trade-off.** Retested on 2026-12-21 with the new images: about 3,200 requests under load, including a round in which a pod was deleted, and no new 502 (the old rate would have given about 18). A pod now takes 5 s longer to stop. Each side holds idle connections longer, which costs a little memory.
+- **Status.** Decided.
+- **Date and task.** 2026-12-21, T-061.
+
+### D-071 Redis and the board run on the server node
+- **Decision.** `k8s/10-redis.yaml` and `k8s/40-board.yaml` carry a `nodeSelector` for the control-plane node.
+- **Alternatives considered.** Let the scheduler choose (before): both ran on the only worker. Short tolerations so they move quickly: the round and all scores would still be lost, because both keep their state in memory (D-006, D-010).
+- **Why.** Kubernetes moves pods off a dead node only after about 5 minutes, so terminating the worker would have stopped the whole game. The server is already a single point of failure (PRD 3.4), so this adds no new one.
+- **Consequence and trade-off.** Measured on 2026-12-21: a worker terminated during a round, and the round ran to its end with scores intact. Most taps hung for about 45 s: Traefik kept sending requests to the dead machine's pods until Kubernetes marked the node NotReady (50 s by default, D-063). The bot driver `storm-bots` stays on the worker, so admin bots stop when that machine dies, until Kubernetes starts the pod again.
+- **Status.** Decided.
+- **Date and task.** 2026-12-21, T-062.
+
+### D-072 Behind the ALB the login limiter counts per network path, not per visitor
+- **Decision.** Keep D-056 as built, and record this limit. On AWS, Traefik does not trust the `X-Forwarded-For` header that the ALB sets, and the k3s service load balancer rewrites the source address. So the board sees a cluster-internal address for each path through the cluster, not the visitor's address.
+- **Alternatives considered.** Configure Traefik to trust forwarded headers from the VPC and pod ranges, then take the entry the ALB added (not the first one, which a client can forge). This needs a `HelmChartConfig` for the packaged Traefik and a code change; it is the fix if the per-visitor lock matters.
+- **Why.** Proof 3 on 2026-12-21 (`evidence/T-070-proof3.log`): one wrong host key and wrong passwords from one laptop gave 401 nine times, then 429 with `Retry-After` of about 15 minutes. The failures were spread over two paths, so each path reached its 5-failure lock only after about 10 attempts in total.
+- **Consequence and trade-off.** Guessing stays limited: a path locks after 5 failures, and the global cap (25 failures stop all logins for 5 minutes) still applies. But a lock hits everyone on that path, the admin included, and the audit log shows internal addresses, not visitors. As D-056 already says, the admin logs in before the audience arrives, and a session keeps working through a lock.
+- **Status.** Decided (known limit).
+- **Date and task.** 2026-12-21, T-070.
