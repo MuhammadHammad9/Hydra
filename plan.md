@@ -263,7 +263,8 @@ The files in `k8s/` are reference drafts: schema-checked, never applied.
   Progress 2026-12-21: a live round on AWS was recorded from three screens at once (phone, projector, admin console; `video/scripts/film.mjs`, Chrome DevTools screencast) with 12 labeled bots and one person: players won round 3, saved to S3. TC-E-04 not run.
   Requirements: FR-T-02, NFR-AV-06, R-12. Acceptance: TC-E-04 passes; one complete take exists before the live demo (fallback); caption "BOT" on screen whenever bots run; no key, host key or `.pem` visible.
 - [ ] **T-082** (B, 1 h) Edit the video to about 7 minutes with captions that say when bots run  
-  Progress 2026-12-21: edited in Remotion (`video/`, render with `npx remotion render TapStormDemo`) to `video/out/tap-storm-demo.mp4` (local file, kept out of Git), about 3 min 54 s: 11 sections with title cards, real terminal output (terraform apply, kubectl, the three security proofs, verify.sh), the recorded round with cursor clicks and zooms, the finale chart from `evidence/T-061-finale3.log`, CloudWatch graphs; a BOTS RUNNING badge whenever bots play. Shorter than the 7 minutes planned and has no narration yet. Left: both students watch it end to end; add a voice-over if wanted.
+  Progress 2026-12-21: edited in Remotion (`video/`, render with `npx remotion render TapStormDemo`) to `video/out/tap-storm-demo.mp4` (local file, kept out of Git), about 3 min 54 s: 11 sections with title cards, real terminal output (terraform apply, kubectl, the three security proofs, verify.sh), the recorded round with cursor clicks and zooms, the finale chart from `evidence/T-061-finale3.log`, CloudWatch graphs; a BOTS RUNNING badge whenever bots play. Shorter than the 7 minutes planned and has no narration yet.
+  Progress 2026-12-21 (later): extended to 7 min 19 s and 13 sections (block diagram, the life of one tap, tuning results, time to detect and recover, cost and limits added); voice-over from `video/narration.json` with a synthetic neural voice (`edge-tts`, not a human recording), word-by-word subtitles, and an original music score; `video/scripts/build_audio.py` fits scene lengths to the voice. Left: both students watch it end to end; replace the voice with a recording of one of them if the course expects a human voice.
   Requirements: FR-T-02, NFR-AV-06. Acceptance: exported and watched once end to end; scenes follow PRD H.5. Evidence: E-20.
 - [ ] **T-083** (A+B, 1 h) Viva crib `docs/viva.md`: answers to PRD 20.4 Q1 to Q16 with measured numbers; mock viva both ways  
   Requirements: PRD 20.4 and Appendix H (viva readiness), NFR-AV-05, R-16. Acceptance: each student answers all 16 questions in about 30 seconds each; no number tagged [M] is presented as measured; the single control plane, HTTP only, one Redis and the node-wide role are named as conscious shortcuts (PRD 3.4).
@@ -393,7 +394,7 @@ Name each file with its id. Status: have, missing, or n/a with a reason.
 | E-17 | Test run (`pytest -q`, `verify.sh`) | T-051, T-090 |  |
 | E-18 | Rehearsal table | T-080 |  |
 | E-19 | Destroy output and empty lists | T-092 || have: `evidence/final-2026-12-21/E-19-destroy.log` (42 destroyed) and `E-19-empty-lists.txt` (all empty) |
-| E-20 | Demo video file | T-082 | have: `video/out/tap-storm-demo.mp4` (local file, kept out of Git) (no narration) |
+| E-20 | Demo video file | T-082 | have: `video/out/tap-storm-demo.mp4` (local file, kept out of Git), 7 min 19 s with voice-over (synthetic voice), subtitles and music |
 | E-21 | Cost evidence (Billing page after a day) | T-092 |  |
 
 ## Handover notes

@@ -1,5 +1,6 @@
 import React from "react";
-import {Composition} from "remotion";
+import {Audio} from "@remotion/media";
+import {AbsoluteFill, Composition, staticFile} from "remotion";
 import {linearTiming, TransitionSeries} from "@remotion/transitions";
 import {fade} from "@remotion/transitions/fade";
 import {slide} from "@remotion/transitions/slide";
@@ -8,72 +9,121 @@ import {
   Admin,
   Architecture,
   Battle,
+  Block,
+  Cost,
+  FinaleChart,
   Healing,
+  HealingDetail,
   IaC,
   Idea,
   Intro,
   Join,
-  Loops,
+  LoopsDiagram,
   Monitoring,
   Outro,
   Quality,
-  Results,
+  ResultScreens,
+  SavePipeline,
   Security,
+  TapSequence,
+  Tuning,
 } from "./scenes";
-import {Banner} from "./ui";
+import timeline from "./timeline.json";
+import {Banner, Grain, ProgressBar, Subtitles, Warp} from "./ui";
 
-const T = 18; // transition length in frames
-const BANNER = 84;
+type Item = {
+  id: string;
+  kind: "scene" | "banner";
+  start: number;
+  dur: number;
+  banner?: string[];
+  warp?: number[][];
+};
 
-const SCENES: {banner?: [string, string, string]; dur: number; el: React.ReactNode}[] = [
-  {banner: ["01", "The idea", "A game where the audience is the load test."], dur: 270, el: <Idea />},
-  {banner: ["02", "Architecture", "Everything the game runs on, inside one AWS VPC."], dur: 570, el: <Architecture />},
-  {banner: ["03", "Infrastructure as code", "Terraform builds it. kubectl deploys it."], dur: 360, el: <IaC />},
-  {banner: ["04", "Join the game", "Real phones, real requests, live on AWS."], dur: 300, el: <Join />},
-  {dur: 480, el: <Admin />},
-  {banner: ["05", "The battle", "A crowd against a Kubernetes autoscaler."], dur: 1537, el: <Battle />},
-  {banner: ["06", "Results", "Awards on screen, the round saved to S3."], dur: 600, el: <Results />},
-  {banner: ["07", "Two scaling loops", "Pods in seconds. Machines in minutes."], dur: 510, el: <Loops />},
-  {banner: ["08", "Self-healing", "We broke it on purpose and timed the recovery."], dur: 300, el: <Healing />},
-  {banner: ["09", "Monitoring", "CloudWatch dashboard and e-mail alarms."], dur: 330, el: <Monitoring />},
-  {banner: ["10", "Security", "Least privilege, isolated data, a locked admin."], dur: 420, el: <Security />},
-  {banner: ["11", "Quality", "Every claim backed by a test or a log."], dur: 300, el: <Quality />},
-];
+const TL = timeline as unknown as {
+  fps: number;
+  transition: number;
+  total: number;
+  items: Item[];
+  words: {w: string; t0: number; t1: number}[];
+};
+
+const SCENES: Record<string, React.FC> = {
+  intro: Intro,
+  idea: Idea,
+  architecture: Architecture,
+  block: Block,
+  tapsequence: TapSequence,
+  iac: IaC,
+  join: Join,
+  admin: Admin,
+  battle: Battle,
+  results: ResultScreens,
+  save: SavePipeline,
+  tuning: Tuning,
+  finale: FinaleChart,
+  loopsdiagram: LoopsDiagram,
+  healing: Healing,
+  healingdetail: HealingDetail,
+  monitoring: Monitoring,
+  security: Security,
+  quality: Quality,
+  cost: Cost,
+  outro: Outro,
+};
+
+const BANNERS = TL.items.filter((i) => i.kind === "banner").length;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const presentations: (() => any)[] = [
-  () => wipe({direction: "from-left"}),
-  () => slide({direction: "from-right"}),
-  () => fade(),
-];
+const transitionFor = (from: Item, to: Item): any => {
+  if (to.kind === "banner") return wipe({direction: "from-left"});
+  if (from.kind === "banner") return fade();
+  return slide({direction: "from-right"});
+};
 
 const Demo: React.FC = () => {
-  const items: React.ReactNode[] = [];
-  let i = 0;
-  const push = (key: string, dur: number, el: React.ReactNode) => {
-    if (items.length) {
-      const p = presentations[i++ % presentations.length]();
-      items.push(<TransitionSeries.Transition key={key + "-t"} presentation={p} timing={linearTiming({durationInFrames: T})} />);
+  const nodes: React.ReactNode[] = [];
+  TL.items.forEach((it, i) => {
+    if (i > 0) {
+      nodes.push(
+        <TransitionSeries.Transition
+          key={it.id + "-t"}
+          presentation={transitionFor(TL.items[i - 1], it)}
+          timing={linearTiming({durationInFrames: TL.transition})}
+        />,
+      );
     }
-    items.push(
-      <TransitionSeries.Sequence key={key} durationInFrames={dur}>
+    let el: React.ReactNode;
+    if (it.kind === "banner" && it.banner) {
+      el = <Banner index={it.banner[0]} of={BANNERS} title={it.banner[1]} subtitle={it.banner[2]} />;
+    } else {
+      const Scene = SCENES[it.id];
+      el = (
+        <Warp points={it.warp ?? [[0, 0], [1, 1]]}>
+          <Scene />
+        </Warp>
+      );
+    }
+    nodes.push(
+      <TransitionSeries.Sequence key={it.id} durationInFrames={it.dur} name={it.id}>
         {el}
       </TransitionSeries.Sequence>,
     );
-  };
-  push("intro", 240, <Intro />);
-  SCENES.forEach((s, n) => {
-    if (s.banner) push("b" + n, BANNER, <Banner index={s.banner[0]} title={s.banner[1]} subtitle={s.banner[2]} />);
-    push("s" + n, s.dur, s.el);
   });
-  push("outro", 300, <Outro />);
-  return <TransitionSeries>{items}</TransitionSeries>;
+  const marks = TL.items.filter((i) => i.kind === "banner").map((i) => i.start);
+  const intro = TL.items[0];
+  const outro = TL.items[TL.items.length - 1];
+  return (
+    <AbsoluteFill style={{background: "#0a0b0d"}}>
+      <TransitionSeries>{nodes}</TransitionSeries>
+      <Subtitles words={TL.words} />
+      <ProgressBar total={TL.total} marks={marks} hideBefore={intro.dur - TL.transition} hideAfter={outro.start + 30} />
+      <Grain />
+      <Audio src={staticFile("audio/soundtrack.wav")} />
+    </AbsoluteFill>
+  );
 };
 
-const banners = SCENES.filter((s) => s.banner).length;
-const sceneCount = 2 + SCENES.length + banners;
-export const TOTAL = 240 + 300 + SCENES.reduce((a, s) => a + s.dur, 0) + banners * BANNER - (sceneCount - 1) * T;
-
 export const RemotionRoot: React.FC = () => (
-  <Composition id="TapStormDemo" component={Demo} durationInFrames={TOTAL} fps={30} width={1920} height={1080} />
+  <Composition id="TapStormDemo" component={Demo} durationInFrames={TL.total} fps={TL.fps} width={1920} height={1080} />
 );

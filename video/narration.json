@@ -1,0 +1,679 @@
+{
+ "voice": "en-US-AndrewNeural",
+ "rate": "-4%",
+ "fps": 30,
+ "transition": 15,
+ "banner": 90,
+ "tail": 1.0,
+ "scenes": [
+  {
+   "id": "intro",
+   "base": 300,
+   "scale": false,
+   "clips": [
+    {
+     "at": 2.6,
+     "text": "What happens when a whole room tries to break a cloud, one tap at a time? This is Tap Storm."
+    }
+   ]
+  },
+  {
+   "id": "b01",
+   "banner": [
+    "01",
+    "The idea",
+    "A game where the audience is the load test."
+   ]
+  },
+  {
+   "id": "idea",
+   "base": 270,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "The idea is simple. Every tap on your phone is a real request to AWS. Each one burns fifty milliseconds of CPU inside a Kubernetes pod. If the crowd keeps the cloud slow, over half a second at the ninety-fifth percentile, for forty seconds, the players win. But the cloud fights back. It adds pods in seconds, and whole machines in minutes."
+    }
+   ],
+   "anchors": [
+    [
+     40,
+     "every"
+    ],
+    [
+     80,
+     "each"
+    ],
+    [
+     120,
+     "if"
+    ],
+    [
+     210,
+     "fights"
+    ]
+   ]
+  },
+  {
+   "id": "b02",
+   "banner": [
+    "02",
+    "Architecture",
+    "Everything the game runs on, inside one AWS VPC."
+   ]
+  },
+  {
+   "id": "architecture",
+   "base": 570,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Here's everything it runs on. Players come in through an Application Load Balancer. Behind it sits a k3s server, running Traefik, the board, Redis, and the first API pods. Extra workers come from an Auto Scaling Group. A saved round lands in S3, and triggers a Lambda that keeps a season leaderboard. And CloudWatch watches all of it, with four alarms."
+    }
+   ],
+   "anchors": [
+    [
+     60,
+     "players"
+    ],
+    [
+     150,
+     "behind"
+    ],
+    [
+     250,
+     "extra"
+    ],
+    [
+     340,
+     "saved"
+    ],
+    [
+     430,
+     "cloudwatch"
+    ]
+   ]
+  },
+  {
+   "id": "block",
+   "base": 360,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Here are the moving parts. Three pages: the phone, the projector, and the admin console, plus a pod that drives the bots. The API handles every tap, and scales from two to twenty pods. The board is one pod that runs the rules and saves results. And Redis holds the scores."
+    }
+   ],
+   "anchors": [
+    [
+     55,
+     "three"
+    ],
+    [
+     155,
+     "api"
+    ],
+    [
+     255,
+     "board"
+    ],
+    [
+     310,
+     "redis"
+    ]
+   ]
+  },
+  {
+   "id": "tapsequence",
+   "base": 420,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Now, follow one tap. It goes through the load balancer and Traefik, to any API pod. There, a clock starts. The pod checks the rate limit, burns fifty milliseconds of CPU, and makes one trip to Redis to add the score and publish an event. The clock stops, and that time travels with the event. The board works out the p ninety-five, and streams it to the projector four times a second. That's the dot you see."
+    }
+   ],
+   "anchors": [
+    [
+     50,
+     "load"
+    ],
+    [
+     145,
+     "there"
+    ],
+    [
+     230,
+     "redis"
+    ],
+    [
+     285,
+     "clock"
+    ],
+    [
+     345,
+     "board"
+    ],
+    [
+     400,
+     "dot"
+    ]
+   ]
+  },
+  {
+   "id": "b03",
+   "banner": [
+    "03",
+    "Infrastructure as code",
+    "Terraform builds it. Kubernetes runs it."
+   ]
+  },
+  {
+   "id": "iac",
+   "base": 360,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Everything here is code. One Terraform command creates the network, the load balancer, the machines and the alarms. Forty-two resources, in about three minutes. Then kube control shows both machines ready, with our pods spread across them. And one more command tears it all down, so we only pay while it's running."
+    }
+   ],
+   "anchors": [
+    [
+     55,
+     "one"
+    ],
+    [
+     180,
+     "forty-two"
+    ],
+    [
+     205,
+     "then"
+    ],
+    [
+     322,
+     "with"
+    ],
+    [
+     340,
+     "and"
+    ]
+   ]
+  },
+  {
+   "id": "b04",
+   "banner": [
+    "04",
+    "Join the game",
+    "Real phones, real requests, live on AWS."
+   ]
+  },
+  {
+   "id": "join",
+   "base": 300,
+   "scale": false,
+   "max": 520,
+   "clips": [
+    {
+     "at": 0.3,
+     "text": "Joining takes a few seconds. Scan the QR code, type a name, and you're in. No app, no account."
+    },
+    {
+     "at": 7.6,
+     "text": "On the projector, Ayesha pops up on the lobby wall straight away, next to the bots."
+    }
+   ]
+  },
+  {
+   "id": "admin",
+   "base": 480,
+   "scale": false,
+   "max": 540,
+   "clips": [
+    {
+     "at": 0.3,
+     "text": "The admin console sits behind a login. Here we add twelve bots, and they're always labeled as bots."
+    },
+    {
+     "at": 6.6,
+     "text": "Then we send an announcement. It shows up on the projector, and on every phone."
+    },
+    {
+     "at": 13.4,
+     "text": "And we start the round."
+    }
+   ]
+  },
+  {
+   "id": "b05",
+   "banner": [
+    "05",
+    "The battle",
+    "A crowd against a Kubernetes autoscaler."
+   ]
+  },
+  {
+   "id": "battle",
+   "base": 1545,
+   "scale": false,
+   "max": 1545,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "First, fifteen seconds of warm-up, sped up here. The taps already hit the pods, but nothing counts yet."
+    },
+    {
+     "at": 8.2,
+     "text": "Now it's the battle. Up top: the live p ninety-five latency, requests per second, and ready pods. The orange bar is the breach counter."
+    },
+    {
+     "at": 18.1,
+     "text": "Now Ayesha fires her power-up: five times the CPU per tap. The autoscaler answers with new pods."
+    },
+    {
+     "at": 25.2,
+     "text": "On the right, the leaderboard, and the autoscaler: two pods, then five."
+    },
+    {
+     "at": 30.8,
+     "text": "Now let's break something. We delete an API pod, mid-round. Kubernetes replaces it, and the game keeps going."
+    },
+    {
+     "at": 40.4,
+     "text": "The bar keeps filling, second after second."
+    },
+    {
+     "at": 46.4,
+     "text": "Forty seconds. The players win this one."
+    }
+   ]
+  },
+  {
+   "id": "b06",
+   "banner": [
+    "06",
+    "Results",
+    "Awards on screen, the round saved to S3."
+   ]
+  },
+  {
+   "id": "results",
+   "base": 330,
+   "scale": false,
+   "max": 420,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "When the round ends, every player gets a result card: their rank, their points, and the awards. MVP, Cloud Crusher, Overdrive, and Clutch."
+    }
+   ]
+  },
+  {
+   "id": "save",
+   "base": 270,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "One click saves the round to S3. That upload triggers a Lambda function, which updates the season file: rounds played, wins on each side, and the top scores."
+    }
+   ],
+   "anchors": [
+    [
+     20,
+     "one"
+    ],
+    [
+     60,
+     "s3"
+    ],
+    [
+     100,
+     "triggers"
+    ],
+    [
+     140,
+     "updates"
+    ]
+   ]
+  },
+  {
+   "id": "b07",
+   "banner": [
+    "07",
+    "Tuning the game",
+    "Close games, decided by teamwork."
+   ]
+  },
+  {
+   "id": "tuning",
+   "base": 330,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "A game is only fun if it's close, so we tuned it on AWS, one setting at a time. Five steady bots lose: the cloud won three out of three. Give each bot one power-up, and the players won four out of four. A small simulator, calibrated on real rounds, let us try a change before paying for it."
+    }
+   ],
+   "anchors": [
+    [
+     20,
+     "one"
+    ],
+    [
+     120,
+     "five"
+    ],
+    [
+     200,
+     "give"
+    ],
+    [
+     280,
+     "simulator"
+    ]
+   ]
+  },
+  {
+   "id": "b08",
+   "banner": [
+    "08",
+    "Two scaling loops",
+    "Pods in seconds. Machines in minutes."
+   ]
+  },
+  {
+   "id": "finale",
+   "base": 300,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "This is our finale: a hundred labeled bots for ten minutes. After a minute and a half, nine pods are stuck pending, because the machines are full. That's the cue for the second loop. The Auto Scaling Group adds a new machine, and after about five minutes we're at twenty pods on four nodes. When the load stops, it all shrinks back to two pods."
+    }
+   ],
+   "anchors": [
+    [
+     36,
+     "nine"
+    ],
+    [
+     71,
+     "adds"
+    ],
+    [
+     116,
+     "twenty"
+    ],
+    [
+     153,
+     "shrinks"
+    ]
+   ]
+  },
+  {
+   "id": "loopsdiagram",
+   "base": 210,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "So, two loops. Pods scale in seconds. Machines take minutes. And the crowd plays in the gap between them."
+    }
+   ]
+  },
+  {
+   "id": "b09",
+   "banner": [
+    "09",
+    "Self-healing",
+    "We broke it on purpose and timed the recovery."
+   ]
+  },
+  {
+   "id": "healing",
+   "base": 300,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "We broke it on purpose, and timed the recovery. A deleted pod was replaced in under thirteen seconds. A terminated worker machine was back and ready in under ninety. And a restarted board was back on screen in about two and a half seconds."
+    }
+   ],
+   "anchors": [
+    [
+     30,
+     "deleted"
+    ],
+    [
+     70,
+     "terminated"
+    ],
+    [
+     110,
+     "restarted"
+    ],
+    [
+     170,
+     "seconds"
+    ]
+   ]
+  },
+  {
+   "id": "healingdetail",
+   "base": 270,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "The board times every incident itself. For the lost machine, counted from when Kubernetes marked it not ready, the board noticed in two seconds, and capacity was back in under thirty."
+    }
+   ],
+   "anchors": [
+    [
+     30,
+     "every"
+    ],
+    [
+     150,
+     "noticed"
+    ],
+    [
+     215,
+     "capacity"
+    ]
+   ]
+  },
+  {
+   "id": "b10",
+   "banner": [
+    "10",
+    "Monitoring",
+    "CloudWatch dashboard and e-mail alarms."
+   ]
+  },
+  {
+   "id": "monitoring",
+   "base": 330,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "On the AWS side, a CloudWatch dashboard tracks requests, latency, CPU, and healthy hosts. Four alarms e-mail us, for example when the Auto Scaling Group adds a machine, or a target turns unhealthy."
+    }
+   ],
+   "anchors": [
+    [
+     10,
+     "cloudwatch"
+    ],
+    [
+     90,
+     "four"
+    ]
+   ]
+  },
+  {
+   "id": "b11",
+   "banner": [
+    "11",
+    "Security",
+    "Least privilege, isolated data, a locked admin."
+   ]
+  },
+  {
+   "id": "security",
+   "base": 420,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Security got the same treatment, and we proved it live. The nodes can save results to S3, but they can't even list the bucket. Access denied. Redis only answers our own app. A stranger pod gets refused, while the API pod gets straight through. And the admin side locks you out after five wrong passwords. On top of that: IMDS version two, non-root containers with read-only file systems, and admin ports open only to our own address."
+    }
+   ],
+   "anchors": [
+    [
+     10,
+     "nodes"
+    ],
+    [
+     90,
+     "access"
+    ],
+    [
+     128,
+     "stranger"
+    ],
+    [
+     190,
+     "refused"
+    ],
+    [
+     268,
+     "straight"
+    ],
+    [
+     298,
+     "admin"
+    ],
+    [
+     345,
+     "five"
+    ],
+    [
+     360,
+     "top"
+    ]
+   ]
+  },
+  {
+   "id": "b12",
+   "banner": [
+    "12",
+    "Quality",
+    "Every claim backed by a test or a log."
+   ]
+  },
+  {
+   "id": "quality",
+   "base": 300,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Every claim here is backed by a test or a log. Three hundred and thirty-four automated tests, full plan coverage, Terraform validation, manifest checks, and a secret scan. All passing."
+    }
+   ],
+   "anchors": [
+    [
+     118,
+     "three"
+    ],
+    [
+     134,
+     "terraform"
+    ],
+    [
+     174,
+     "secret"
+    ],
+    [
+     196,
+     "all"
+    ]
+   ]
+  },
+  {
+   "id": "b13",
+   "banner": [
+    "13",
+    "Cost and lessons",
+    "What it costs, and what we would change."
+   ]
+  },
+  {
+   "id": "cost",
+   "base": 360,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "All of this runs for about ten cents an hour, and terraform destroy removes all forty-two resources. We also wrote down our limits: one control plane, plain HTTP, a single Redis, and one role shared by the nodes. Conscious trade-offs, each with its reason."
+    }
+   ],
+   "anchors": [
+    [
+     20,
+     "all"
+    ],
+    [
+     90,
+     "terraform"
+    ],
+    [
+     170,
+     "limits"
+    ],
+    [
+     300,
+     "conscious"
+    ]
+   ]
+  },
+  {
+   "id": "outro",
+   "base": 300,
+   "scale": true,
+   "clips": [
+    {
+     "at": 0.4,
+     "text": "Forty-two resources from code. Pods from two to twenty. Machines from two to four. A lost pod healed in under thirteen seconds. That's Tap Storm. Thanks for watching."
+    }
+   ],
+   "anchors": [
+    [
+     6,
+     "forty-two"
+    ],
+    [
+     18,
+     "pods"
+    ],
+    [
+     24,
+     "machines"
+    ],
+    [
+     30,
+     "lost"
+    ],
+    [
+     90,
+     "that's"
+    ]
+   ]
+  }
+ ]
+}

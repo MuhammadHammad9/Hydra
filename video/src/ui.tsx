@@ -15,11 +15,53 @@ import {BODY, C, HEAD, MONO} from "./theme";
 const ease = Easing.bezier(0.65, 0, 0.35, 1);
 const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
 
-export const Sfx: React.FC<{name: string; at: number; volume?: number}> = ({name, at, volume = 0.6}) => (
-  <Sequence from={Math.max(0, Math.round(at))} durationInFrames={60} layout="none">
-    <Audio src={staticFile(`sfx/${name}.wav`)} volume={volume} />
-  </Sequence>
+/* ---------- time warp: a scene is drawn in its own "base" frames ----------
+ * points are [real frame, base frame] pairs from src/timeline.json. A scene stretched
+ * to fit its narration keeps every animation, slowed so key moments land on the words
+ * that name them. Footage scenes use the identity [[0,0],[1,1]].                   */
+type Pts = number[][];
+const WarpCtx = createContext<Pts>([
+  [0, 0],
+  [1, 1],
+]);
+
+const lerpPts = (pts: Pts, x: number, from: 0 | 1, to: 0 | 1) => {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (x <= b[from] || i === pts.length - 2) {
+      const t = (x - a[from]) / (b[from] - a[from]);
+      return a[to] + t * (b[to] - a[to]);
+    }
+  }
+  return x;
+};
+
+export const Warp: React.FC<{points: Pts; children: React.ReactNode}> = ({points, children}) => (
+  <WarpCtx.Provider value={points}>{children}</WarpCtx.Provider>
 );
+
+/** The scene's own frame (base time). Use instead of useCurrentFrame inside scenes. */
+export const useFrame = () => {
+  const real = useCurrentFrame();
+  const pts = useContext(WarpCtx);
+  return Math.max(0, lerpPts(pts, real, 0, 1));
+};
+
+/** Convert a base frame of the current scene to a real frame. */
+export const useToReal = () => {
+  const pts = useContext(WarpCtx);
+  return (base: number) => Math.round(lerpPts(pts, base, 1, 0));
+};
+
+export const Sfx: React.FC<{name: string; at: number; volume?: number}> = ({name, at, volume = 0.5}) => {
+  const toReal = useToReal();
+  return (
+    <Sequence from={Math.max(0, toReal(at))} durationInFrames={60} layout="none">
+      <Audio src={staticFile(`sfx/${name}.wav`)} volume={volume} />
+    </Sequence>
+  );
+};
 
 /* ---------- backdrop ---------- */
 export const Backdrop: React.FC<{tint?: string}> = ({tint = C.accent}) => {
@@ -37,7 +79,7 @@ export const Backdrop: React.FC<{tint?: string}> = ({tint = C.accent}) => {
       />
       <AbsoluteFill
         style={{
-          background: `radial-gradient(1200px 700px at 78% 18%, ${tint}22, transparent 60%), radial-gradient(900px 600px at 10% 100%, #3b82f622, transparent 60%)`,
+          background: `radial-gradient(1200px 700px at ${70 + 8 * Math.sin(f / 90)}% 18%, ${tint}22, transparent 60%), radial-gradient(900px 600px at 10% 100%, #3b82f622, transparent 60%)`,
         }}
       />
       <AbsoluteFill style={{boxShadow: "inset 0 0 260px 60px #000"}} />
@@ -45,68 +87,87 @@ export const Backdrop: React.FC<{tint?: string}> = ({tint = C.accent}) => {
   );
 };
 
-/* ---------- section banner ---------- */
-export const Banner: React.FC<{index: string; title: string; subtitle: string}> = ({index, title, subtitle}) => {
+/* ---------- section card ---------- */
+export const Banner: React.FC<{index: string; of: number; title: string; subtitle: string}> = ({index, of, title, subtitle}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const sweep = interpolate(f, [0, 14], [0, 100], {...clamp, easing: ease});
   const sweepOut = interpolate(f, [10, 26], [0, 100], {...clamp, easing: ease});
   const words = title.split(" ");
+  const longest = Math.max(...words.map((w) => w.length));
+  const size = Math.min(150, Math.floor(1560 / (longest * 0.92)));
   const line = interpolate(f, [18, 44], [0, 1], {...clamp, easing: ease});
   const sub = interpolate(f, [30, 46], [0, 1], clamp);
   const idx = spring({frame: f - 8, fps, config: {damping: 200}});
+  const flash = interpolate(f, [0, 9], [0.45, 0], clamp);
+  const shake = interpolate(f, [0, 14], [1, 0], clamp);
+  const sx = Math.sin(f * 2.7) * 14 * shake;
+  const sy = Math.cos(f * 3.3) * 10 * shake;
+  const streak = interpolate(f, [12, 60], [-40, 140], clamp);
   return (
     <AbsoluteFill>
       <Backdrop />
-      {/* colour sweep */}
-      <AbsoluteFill style={{background: C.accent, clipPath: `inset(0 ${100 - sweep}% 0 ${sweepOut}%)`}} />
-      <AbsoluteFill style={{padding: "0 160px", justifyContent: "center"}}>
-        <div
+      <AbsoluteFill style={{transform: `translate(${sx}px, ${sy}px)`}}>
+        {/* colour sweep */}
+        <AbsoluteFill style={{background: C.accent, clipPath: `inset(0 ${100 - sweep}% 0 ${sweepOut}%)`}} />
+        {/* light streak */}
+        <AbsoluteFill
           style={{
-            fontFamily: HEAD,
-            fontSize: 420,
-            lineHeight: 0.8,
-            color: "transparent",
-            WebkitTextStroke: `3px ${C.accent}`,
-            position: "absolute",
-            right: 120,
-            top: 120,
-            opacity: 0.55 * idx,
-            transform: `translateY(${(1 - idx) * 80}px)`,
+            background: `linear-gradient(105deg, transparent ${streak - 12}%, #ffffff10 ${streak - 4}%, #ffffff22 ${streak}%, #ffffff10 ${streak + 4}%, transparent ${streak + 12}%)`,
           }}
-        >
-          {index}
+        />
+        <div style={{position: "absolute", left: 160, top: 110, fontFamily: MONO, fontSize: 26, color: C.muted, letterSpacing: 6, opacity: sub}}>
+          {index} / {String(of).padStart(2, "0")}
         </div>
-        <div style={{fontFamily: MONO, fontSize: 30, letterSpacing: 8, color: C.accent, opacity: sub, marginBottom: 26}}>
-          SECTION {index}
-        </div>
-        <div style={{display: "flex", flexWrap: "wrap", gap: "0 34px", maxWidth: 1400}}>
-          {words.map((w, i) => {
-            const p = spring({frame: f - 12 - i * 4, fps, config: {damping: 18, mass: 0.7}});
-            return (
-              <div key={i} style={{overflow: "hidden", paddingBottom: 8}}>
-                <div
-                  style={{
-                    fontFamily: HEAD,
-                    fontSize: 150,
-                    lineHeight: 1.02,
-                    color: C.ink,
-                    transform: `translateY(${(1 - p) * 110}%)`,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {w}
+        <AbsoluteFill style={{padding: "0 160px", justifyContent: "center"}}>
+          <div
+            style={{
+              fontFamily: HEAD,
+              fontSize: 420,
+              lineHeight: 0.8,
+              color: "transparent",
+              WebkitTextStroke: `3px ${C.accent}`,
+              position: "absolute",
+              right: 120,
+              top: 120,
+              opacity: 0.55 * idx,
+              transform: `translateY(${(1 - idx) * 80}px)`,
+            }}
+          >
+            {index}
+          </div>
+          <div style={{fontFamily: MONO, fontSize: 30, letterSpacing: 8, color: C.accent, opacity: sub, marginBottom: 26}}>SECTION {index}</div>
+          <div style={{display: "flex", flexWrap: "wrap", gap: "0 34px", maxWidth: 1600}}>
+            {words.map((w, i) => {
+              const p = spring({frame: f - 12 - i * 4, fps, config: {damping: 18, mass: 0.7}});
+              const dx = 14 * (1 - p);
+              return (
+                <div key={i} style={{overflow: "hidden", paddingBottom: 8}}>
+                  <div
+                    style={{
+                      fontFamily: HEAD,
+                      fontSize: size,
+                      lineHeight: 1.02,
+                      color: C.ink,
+                      transform: `translateY(${(1 - p) * 110}%)`,
+                      textTransform: "uppercase",
+                      textShadow: `${dx}px 0 #ff2d55aa, ${-dx}px 0 #22d3eeaa`,
+                    }}
+                  >
+                    {w}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-        <div style={{height: 8, width: 520 * line, background: C.accent, margin: "30px 0 34px"}} />
-        <div style={{fontFamily: BODY, fontSize: 46, color: C.muted, opacity: sub, maxWidth: 1300, fontWeight: 400}}>
-          {subtitle}
-        </div>
+              );
+            })}
+          </div>
+          <div style={{height: 8, width: 520 * line, background: C.accent, margin: "30px 0 34px", boxShadow: `0 0 30px ${C.accent}`}} />
+          <div style={{fontFamily: BODY, fontSize: 46, color: C.muted, opacity: sub, maxWidth: 1300, fontWeight: 400}}>{subtitle}</div>
+        </AbsoluteFill>
       </AbsoluteFill>
-      <Sfx name="whoosh" at={0} volume={0.45} />
+      <AbsoluteFill style={{background: "#fff", opacity: flash, mixBlendMode: "screen"}} />
+      <Sequence durationInFrames={60} layout="none">
+        <Audio src={staticFile("sfx/whoosh.wav")} volume={0.22} />
+      </Sequence>
     </AbsoluteFill>
   );
 };
@@ -120,8 +181,8 @@ export const Caption: React.FC<{
   text?: string;
   side?: "left" | "right";
   bottom?: number;
-}> = ({from, dur, kicker, title, text, side = "left", bottom = 70}) => {
-  const f = useCurrentFrame() - from;
+}> = ({from, dur, kicker, title, text, side = "left", bottom = 160}) => {
+  const f = useFrame() - from;
   if (f < 0 || f > dur) return null;
   const inn = interpolate(f, [0, 14], [0, 1], {...clamp, easing: ease});
   const out = interpolate(f, [dur - 12, dur], [1, 0], clamp);
@@ -132,23 +193,20 @@ export const Caption: React.FC<{
         position: "absolute",
         bottom,
         [side]: 70,
-        maxWidth: 900,
+        maxWidth: 860,
         background: "rgba(10,11,13,0.88)",
         borderLeft: `8px solid ${C.accent}`,
-        padding: "22px 34px 24px",
+        padding: "20px 32px 22px",
         opacity: o,
         transform: `translateX(${(side === "left" ? -1 : 1) * (1 - inn) * 60}px)`,
         backdropFilter: "blur(6px)",
         boxShadow: "0 20px 60px #000a",
+        zIndex: 30,
       }}
     >
-      {kicker && (
-        <div style={{fontFamily: MONO, fontSize: 22, color: C.accent, letterSpacing: 4, marginBottom: 8}}>
-          {kicker}
-        </div>
-      )}
-      <div style={{fontFamily: HEAD, fontSize: 48, color: C.ink, lineHeight: 1.08}}>{title}</div>
-      {text && <div style={{fontFamily: BODY, fontSize: 30, color: "#c9cdd3", marginTop: 10, lineHeight: 1.35}}>{text}</div>}
+      {kicker && <div style={{fontFamily: MONO, fontSize: 22, color: C.accent, letterSpacing: 4, marginBottom: 8}}>{kicker}</div>}
+      <div style={{fontFamily: HEAD, fontSize: 44, color: C.ink, lineHeight: 1.08}}>{title}</div>
+      {text && <div style={{fontFamily: BODY, fontSize: 28, color: "#c9cdd3", marginTop: 10, lineHeight: 1.35}}>{text}</div>}
     </div>
   );
 };
@@ -161,23 +219,23 @@ export const BotBadge: React.FC<{count: number}> = ({count}) => {
     <div
       style={{
         position: "absolute",
-        top: 40,
-        right: 44,
+        bottom: 40,
+        left: 40,
         display: "flex",
         alignItems: "center",
-        gap: 14,
+        gap: 12,
         background: "rgba(10,11,13,0.9)",
         border: `2px solid ${C.yellow}`,
-        padding: "12px 22px",
+        padding: "9px 16px",
         fontFamily: MONO,
-        fontSize: 24,
+        fontSize: 19,
         color: C.yellow,
-        letterSpacing: 2,
+        letterSpacing: 1.5,
         zIndex: 50,
       }}
     >
-      <div style={{width: 14, height: 14, borderRadius: 7, background: C.yellow, opacity: blink}} />
-      BOTS RUNNING · {count} × BOT-crew (labeled)
+      <div style={{width: 12, height: 12, borderRadius: 6, background: C.yellow, opacity: blink}} />
+      BOTS RUNNING · {count} labeled BOT-crew
     </div>
   );
 };
@@ -209,8 +267,11 @@ export const Camera: React.FC<{
   children: React.ReactNode;
   style?: React.CSSProperties;
 }> = ({vw, vh, srcW, srcH, keys, children, style}) => {
-  const f = useCurrentFrame();
+  const f = useFrame();
   const c = camAt(keys, f);
+  // a slow drift keeps held shots alive
+  const drift = 1 + 0.012 * Math.sin(f / 70);
+  const k = c.k * drift;
   return (
     <div style={{position: "relative", width: vw, height: vh, overflow: "hidden", ...style}}>
       <div
@@ -221,10 +282,10 @@ export const Camera: React.FC<{
           width: srcW,
           height: srcH,
           transformOrigin: "0 0",
-          transform: `translate(${vw / 2 - c.x * c.k}px, ${vh / 2 - c.y * c.k}px) scale(${c.k})`,
+          transform: `translate(${vw / 2 - c.x * k}px, ${vh / 2 - c.y * k}px) scale(${k})`,
         }}
       >
-        <CamCtx.Provider value={c.k}>{children}</CamCtx.Provider>
+        <CamCtx.Provider value={k}>{children}</CamCtx.Provider>
       </div>
     </div>
   );
@@ -246,14 +307,10 @@ export const ClickLayer: React.FC<{clicks: Click[]; holds?: Hold[]; start: {x: n
   start,
   sound = true,
 }) => {
-  const f = useCurrentFrame();
+  const f = useFrame();
   const k = useCamScale();
   const inv = 1 / k;
-  // cursor path: rest at start, glide to each click/hold point
-  const stops = [
-    ...clicks.map((c) => ({f: c.f, x: c.x, y: c.y})),
-    ...holds.map((h) => ({f: h.from, x: h.x, y: h.y})),
-  ].sort((a, b) => a.f - b.f);
+  const stops = [...clicks.map((c) => ({f: c.f, x: c.x, y: c.y})), ...holds.map((h) => ({f: h.from, x: h.x, y: h.y}))].sort((a, b) => a.f - b.f);
   let x = start.x;
   let y = start.y;
   let px = start.x;
@@ -278,21 +335,37 @@ export const ClickLayer: React.FC<{clicks: Click[]; holds?: Hold[]; start: {x: n
         return (
           <React.Fragment key={i}>
             {ring && (
-              <div
-                style={{
-                  position: "absolute",
-                  left: c.x,
-                  top: c.y,
-                  width: 120 * inv,
-                  height: 120 * inv,
-                  marginLeft: -60 * inv,
-                  marginTop: -60 * inv,
-                  borderRadius: "50%",
-                  border: `${5 * inv}px solid ${C.accent}`,
-                  transform: `scale(${interpolate(r, [0, 22], [0.2, 1.3])})`,
-                  opacity: interpolate(r, [0, 22], [1, 0]),
-                }}
-              />
+              <>
+                <div
+                  style={{
+                    position: "absolute",
+                    left: c.x,
+                    top: c.y,
+                    width: 120 * inv,
+                    height: 120 * inv,
+                    marginLeft: -60 * inv,
+                    marginTop: -60 * inv,
+                    borderRadius: "50%",
+                    border: `${5 * inv}px solid ${C.accent}`,
+                    transform: `scale(${interpolate(r, [0, 22], [0.2, 1.3])})`,
+                    opacity: interpolate(r, [0, 22], [1, 0]),
+                  }}
+                />
+                <div
+                  style={{
+                    position: "absolute",
+                    left: c.x,
+                    top: c.y,
+                    width: 40 * inv,
+                    height: 40 * inv,
+                    marginLeft: -20 * inv,
+                    marginTop: -20 * inv,
+                    borderRadius: "50%",
+                    background: C.accent,
+                    opacity: interpolate(r, [0, 10], [0.55, 0], clamp),
+                  }}
+                />
+              </>
             )}
             {lab && (
               <div
@@ -314,7 +387,7 @@ export const ClickLayer: React.FC<{clicks: Click[]; holds?: Hold[]; start: {x: n
                 CLICK · {c.label}
               </div>
             )}
-            {sound && <Sfx name="mouse-click" at={c.f} volume={0.8} />}
+            {sound && <Sfx name="mouse-click" at={c.f} volume={0.55} />}
           </React.Fragment>
         );
       })}
@@ -365,33 +438,13 @@ export const PhoneFrame: React.FC<{w: number; h: number; children: React.ReactNo
 );
 
 /* ---------- browser frame ---------- */
-export const BrowserFrame: React.FC<{w: number; h: number; url: string; children: React.ReactNode; style?: React.CSSProperties}> = ({
-  w,
-  h,
-  url,
-  children,
-  style,
-}) => (
+export const BrowserFrame: React.FC<{w: number; h: number; url: string; children: React.ReactNode; style?: React.CSSProperties}> = ({w, h, url, children, style}) => (
   <div style={{width: w, borderRadius: 16, overflow: "hidden", boxShadow: "0 40px 120px #000c", border: `1px solid ${C.line}`, ...style}}>
     <div style={{height: 52, background: "#1d2026", display: "flex", alignItems: "center", gap: 10, padding: "0 20px"}}>
       {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
         <div key={c} style={{width: 14, height: 14, borderRadius: 7, background: c}} />
       ))}
-      <div
-        style={{
-          marginLeft: 18,
-          flex: 1,
-          height: 32,
-          borderRadius: 8,
-          background: "#0f1115",
-          color: C.muted,
-          fontFamily: MONO,
-          fontSize: 17,
-          display: "flex",
-          alignItems: "center",
-          padding: "0 14px",
-        }}
-      >
+      <div style={{marginLeft: 18, flex: 1, height: 32, borderRadius: 8, background: "#0f1115", color: C.muted, fontFamily: MONO, fontSize: 17, display: "flex", alignItems: "center", padding: "0 14px"}}>
         {url}
       </div>
     </div>
@@ -409,24 +462,13 @@ export const Terminal: React.FC<{title: string; lines: TLine[]; w: number; h: nu
   fontSize = 24,
   style,
 }) => {
-  const f = useCurrentFrame();
+  const f = useFrame();
   const shown = lines.filter((l) => f >= l.at);
   const lh = fontSize * 1.45;
   const maxLines = Math.floor((h - 90) / lh);
   const visible = shown.slice(-maxLines);
   return (
-    <div
-      style={{
-        width: w,
-        height: h,
-        background: "#0c0e12f2",
-        borderRadius: 16,
-        border: `1px solid ${C.line}`,
-        boxShadow: "0 40px 120px #000c",
-        overflow: "hidden",
-        ...style,
-      }}
-    >
+    <div style={{width: w, height: h, background: "#0c0e12f2", borderRadius: 16, border: `1px solid ${C.line}`, boxShadow: "0 40px 120px #000c", overflow: "hidden", ...style}}>
       <div style={{height: 50, background: "#181b21", display: "flex", alignItems: "center", padding: "0 20px", gap: 10}}>
         {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
           <div key={c} style={{width: 13, height: 13, borderRadius: 7, background: c}} />
@@ -458,14 +500,8 @@ export const Terminal: React.FC<{title: string; lines: TLine[]; w: number; h: nu
 };
 
 /* ---------- small helpers ---------- */
-export const Fade: React.FC<{from: number; dur?: number; children: React.ReactNode; y?: number; style?: React.CSSProperties}> = ({
-  from,
-  dur = 16,
-  children,
-  y = 30,
-  style,
-}) => {
-  const f = useCurrentFrame();
+export const Fade: React.FC<{from: number; dur?: number; children: React.ReactNode; y?: number; style?: React.CSSProperties}> = ({from, dur = 16, children, y = 30, style}) => {
+  const f = useFrame();
   const p = interpolate(f, [from, from + dur], [0, 1], {...clamp, easing: ease});
   return <div style={{opacity: p, transform: `translateY(${(1 - p) * y}px)`, ...style}}>{children}</div>;
 };
@@ -478,7 +514,7 @@ export const Count: React.FC<{from: number; to: number; dur?: number; decimals?:
   prefix = "",
   suffix = "",
 }) => {
-  const f = useCurrentFrame();
+  const f = useFrame();
   const v = interpolate(f, [from, from + dur], [0, to], {...clamp, easing: Easing.out(Easing.cubic)});
   return (
     <>
@@ -492,3 +528,106 @@ export const Count: React.FC<{from: number; to: number; dur?: number; decimals?:
 export const Kicker: React.FC<{children: React.ReactNode; color?: string}> = ({children, color = C.accent}) => (
   <div style={{fontFamily: MONO, fontSize: 26, letterSpacing: 6, color, textTransform: "uppercase"}}>{children}</div>
 );
+
+/* ---------- global overlays ---------- */
+type Word = {w: string; t0: number; t1: number};
+
+const chunkWords = (words: Word[]) => {
+  const chunks: Word[][] = [];
+  let cur: Word[] = [];
+  words.forEach((w, i) => {
+    const prev = words[i - 1];
+    if (cur.length && prev && w.t0 - prev.t1 > 0.6) {
+      chunks.push(cur);
+      cur = [];
+    }
+    cur.push(w);
+    const punct = /[.,?!:;]$/.test(w.w);
+    if ((punct && cur.length >= 3) || cur.length >= 7 || /[.?!]$/.test(w.w)) {
+      chunks.push(cur);
+      cur = [];
+    }
+  });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+};
+
+export const Subtitles: React.FC<{words: Word[]}> = ({words}) => {
+  const f = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = f / fps;
+  const chunks = React.useMemo(() => chunkWords(words), [words]);
+  const idx = chunks.findIndex((c, i) => {
+    const start = c[0].t0 - 0.08;
+    const next = chunks[i + 1];
+    const end = Math.min(c[c.length - 1].t1 + 0.5, next ? next[0].t0 - 0.08 : Infinity);
+    return t >= start && t < end;
+  });
+  if (idx < 0) return null;
+  const c = chunks[idx];
+  const age = t - (c[0].t0 - 0.08);
+  const o = Math.min(1, age / 0.12);
+  return (
+    <div style={{position: "absolute", left: 0, right: 0, bottom: 44, display: "flex", justifyContent: "center", zIndex: 60, pointerEvents: "none"}}>
+      <div
+        style={{
+          maxWidth: 1000,
+          textAlign: "center",
+          background: "rgba(8,9,11,0.80)",
+          border: "1px solid #ffffff14",
+          borderRadius: 14,
+          padding: "12px 28px 14px",
+          fontFamily: BODY,
+          fontWeight: 600,
+          fontSize: 36,
+          lineHeight: 1.3,
+          opacity: o,
+          transform: `translateY(${(1 - o) * 10}px)`,
+          boxShadow: "0 12px 40px #0009",
+        }}
+      >
+        {c.map((w, i) => {
+          const said = t >= w.t0;
+          const now = t >= w.t0 && t < w.t1 + 0.05;
+          return (
+            <span key={i} style={{color: now ? C.accent : said ? C.ink : "#8b919a"}}>
+              {w.w}
+              {i < c.length - 1 ? " " : ""}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const Grain: React.FC = () => {
+  const f = useCurrentFrame();
+  // pseudo-random offset per frame, deterministic
+  const r = (n: number) => ((Math.sin(n * 12.9898) * 43758.5453) % 1 + 1) % 1;
+  return (
+    <AbsoluteFill
+      style={{
+        backgroundImage: `url(${staticFile("img/grain.png")})`,
+        backgroundPosition: `${Math.floor(r(f) * 256)}px ${Math.floor(r(f + 7) * 256)}px`,
+        opacity: 0.07,
+        mixBlendMode: "overlay",
+        pointerEvents: "none",
+        zIndex: 90,
+      }}
+    />
+  );
+};
+
+export const ProgressBar: React.FC<{total: number; marks: number[]; hideBefore: number; hideAfter: number}> = ({total, marks, hideBefore, hideAfter}) => {
+  const f = useCurrentFrame();
+  const o = interpolate(f, [hideBefore, hideBefore + 15, hideAfter - 15, hideAfter], [0, 1, 1, 0], clamp);
+  return (
+    <div style={{position: "absolute", left: 0, right: 0, bottom: 0, height: 6, background: "#ffffff14", opacity: o, zIndex: 80}}>
+      <div style={{height: "100%", width: `${(f / total) * 100}%`, background: C.accent, boxShadow: `0 0 12px ${C.accent}`}} />
+      {marks.map((m) => (
+        <div key={m} style={{position: "absolute", left: `${(m / total) * 100}%`, top: 0, width: 3, height: 6, background: "#0a0b0d"}} />
+      ))}
+    </div>
+  );
+};

@@ -1,0 +1,4 @@
+# Tools for scripts/build_audio.py (voice, score, mix). Not used by the game services.
+edge-tts
+numpy
+scipy
